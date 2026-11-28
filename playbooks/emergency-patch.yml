@@ -1,0 +1,80 @@
+---
+# Emergency security patching, separate from the routine updates.
+#   ansible-playbook playbooks/emergency-patch.yml --limit alder
+#   ansible-playbook playbooks/emergency-patch.yml --limit aimax -K
+#   ansible-playbook playbooks/emergency-patch.yml --limit kubernetes   (or one node)
+# No --limit patches every host. -e patch_packages=openssl,curl checks those
+# packages afterwards. Arch does not support partial upgrades, so patching is
+# always a full pacman -Syu.
+
+- name: Patch the hosts that run services, without restarts or reboots
+  hosts: emergency_patch
+  become: true
+  gather_facts: false
+  vars:
+    emergency_patch_reboot_needed: "{{ emergency_patch_marker.stat.exists or not emergency_patch_kernel_stat.stat.exists }}"
+  tasks:
+    - name: Upgrade every package with pacman -Syu
+      community.general.pacman:
+        update_cache: true
+        upgrade: true
+      register: emergency_patch_upgrade
+      async: 3600
+      poll: 10
+
+    - name: Read the running kernel release
+      ansible.builtin.command:
+        argv: [uname, -r]
+      register: emergency_patch_kernel
+      changed_when: false
+
+    - name: Check that the running kernel is still the installed one
+      ansible.builtin.stat:
+        path: /usr/lib/modules/{{ emergency_patch_kernel.stdout }}/vmlinuz
+      register: emergency_patch_kernel_stat
+
+    - name: Check for the reboot marker
+      ansible.builtin.stat:
+        path: /run/reboot-required
+      register: emergency_patch_marker
+
+    - name: Show the result per host
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: {{ emergency_patch_upgrade.packages | default([]) | length }} packages upgraded,
+          reboot needed: {{ 'yes' if emergency_patch_reboot_needed else 'no' }}
+
+- name: Patch the Kubernetes nodes with the rolling node update
+  ansible.builtin.import_playbook: kubernetes-nodes-update-v2.yml
+
+- name: Check the named packages
+  hosts: emergency_patch:kubernetes
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Check the named packages
+      when: patch_packages is defined
+      block:
+        - name: Read the installed versions
+          ansible.builtin.command:
+            argv: "{{ ['pacman', '-Q'] + patch_packages.split(',') }}"
+          register: emergency_patch_versions
+          changed_when: false
+          failed_when: false
+
+        - name: Show the installed versions
+          ansible.builtin.debug:
+            msg: "{{ emergency_patch_versions.stdout_lines + emergency_patch_versions.stderr_lines }}"
+
+        - name: List the named packages that still have an update
+          ansible.builtin.command:
+            argv: "{{ ['pacman', '-Qu'] + patch_packages.split(',') }}"
+          register: emergency_patch_pending
+          changed_when: false
+          failed_when: emergency_patch_pending.rc not in [0, 1]
+
+        - name: Fail when a named package still has an update
+          ansible.builtin.assert:
+            that: emergency_patch_pending.stdout_lines | length == 0
+            quiet: true
+            fail_msg: "Still pending: {{ emergency_patch_pending.stdout_lines | join(', ') }}"
