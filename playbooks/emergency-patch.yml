@@ -44,37 +44,15 @@
           {{ inventory_hostname }}: {{ emergency_patch_upgrade.packages | default([]) | length }} packages upgraded,
           reboot needed: {{ 'yes' if emergency_patch_reboot_needed else 'no' }}
 
+    - name: Check the named packages
+      ansible.builtin.import_tasks: tasks/emergency-patch-check.yml
+
 - name: Patch the Kubernetes nodes with the rolling node update
   ansible.builtin.import_playbook: kubernetes-nodes-update-v2.yml
 
-- name: Check the named packages
-  hosts: emergency_patch:kubernetes
-  become: false
+- name: Check the named packages on the Kubernetes nodes
+  hosts: kubernetes
   gather_facts: false
   tasks:
     - name: Check the named packages
-      when: patch_packages is defined
-      block:
-        - name: Read the installed versions
-          ansible.builtin.command:
-            argv: "{{ ['pacman', '-Q'] + patch_packages.split(',') }}"
-          register: emergency_patch_versions
-          changed_when: false
-          failed_when: false
-
-        - name: Show the installed versions
-          ansible.builtin.debug:
-            msg: "{{ emergency_patch_versions.stdout_lines + emergency_patch_versions.stderr_lines }}"
-
-        - name: List the named packages that still have an update
-          ansible.builtin.command:
-            argv: "{{ ['pacman', '-Qu'] + patch_packages.split(',') }}"
-          register: emergency_patch_pending
-          changed_when: false
-          failed_when: emergency_patch_pending.rc not in [0, 1]
-
-        - name: Fail when a named package still has an update
-          ansible.builtin.assert:
-            that: emergency_patch_pending.stdout_lines | length == 0
-            quiet: true
-            fail_msg: "Still pending: {{ emergency_patch_pending.stdout_lines | join(', ') }}"
+      ansible.builtin.import_tasks: tasks/emergency-patch-check.yml

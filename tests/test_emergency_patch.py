@@ -10,7 +10,8 @@ PLAYS = yaml.safe_load((ROOT / 'playbooks/emergency-patch.yml').read_text())
 
 
 def modules(play):
-    return [key for task in play['tasks'] for key in task if '.' in key]
+    tasks = play['tasks'] + yaml.safe_load((ROOT / 'playbooks/tasks/emergency-patch-check.yml').read_text())
+    return [key for task in tasks + [t for task in tasks for t in task.get('block', [])] for key in task if '.' in key]
 
 
 class EmergencyPatchTests(unittest.TestCase):
@@ -27,8 +28,11 @@ class EmergencyPatchTests(unittest.TestCase):
     def test_kubernetes_nodes_use_the_rolling_node_update(self):
         self.assertEqual(PLAYS[1]['ansible.builtin.import_playbook'], 'kubernetes-nodes-update-v2.yml')
 
-    def test_package_check_covers_every_patched_host(self):
-        self.assertEqual(PLAYS[2]['hosts'], 'emergency_patch:kubernetes')
+    def test_package_check_runs_in_the_service_play_and_after_the_node_update(self):
+        for play in (PLAYS[0], PLAYS[2]):
+            with self.subTest(play=play['name']):
+                self.assertEqual(play['tasks'][-1]['ansible.builtin.import_tasks'], 'tasks/emergency-patch-check.yml')
+        self.assertEqual(PLAYS[2]['hosts'], 'kubernetes')
 
     def test_inventory_group_holds_alder_and_the_local_control_host(self):
         inventory = configparser.ConfigParser(allow_no_value=True, delimiters=(' ',))

@@ -1,0 +1,32 @@
+---
+# -e patch_packages=openssl,curl: show the installed versions and fail the
+# host when one of them still has an update.
+- name: Check the named packages
+  when: patch_packages is defined
+  become: false
+  vars:
+    emergency_patch_names: "{{ patch_packages.split(',') | map('trim') | select | list }}"
+  block:
+    - name: Read the installed versions
+      ansible.builtin.command:
+        argv: "{{ ['pacman', '-Q'] + emergency_patch_names }}"
+      register: emergency_patch_versions
+      changed_when: false
+      failed_when: false
+
+    - name: Show the installed versions
+      ansible.builtin.debug:
+        msg: "{{ emergency_patch_versions.stdout_lines + emergency_patch_versions.stderr_lines }}"
+
+    - name: List the named packages that still have an update
+      ansible.builtin.command:
+        argv: "{{ ['pacman', '-Qu'] + emergency_patch_names }}"
+      register: emergency_patch_pending
+      changed_when: false
+      failed_when: emergency_patch_pending.rc not in [0, 1]
+
+    - name: Fail when a named package still has an update
+      ansible.builtin.assert:
+        that: emergency_patch_pending.stdout_lines | length == 0
+        quiet: true
+        fail_msg: "Still pending: {{ emergency_patch_pending.stdout_lines | join(', ') }}"
