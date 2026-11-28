@@ -9,6 +9,7 @@ Production-grade Ansible playbooks for Linux infrastructure management — Kuber
 
 | Playbook | Target | Description |
 |---|---|---|
+| `emergency-patch.yml` | alder, aimax, Kubernetes nodes | Security patching on demand: full `pacman -Syu`, rolling node update for the cluster |
 | `cluster-perf-tuning.yml` | Kubernetes nodes | CPU governor, THP, network buffers, containerd tuning |
 | `kubernetes-nodes-update-v2.yml` | Kubernetes nodes | Rolling OS and Kubernetes upgrade: drain, upgrade, reboot when needed |
 | `refresh-mirrors.yml` | Kubernetes nodes | CachyOS mirror refresh via cachyos-rate-mirrors, then the first 5 servers of every mirrorlist ordered by measured download speed |
@@ -43,7 +44,13 @@ node-01 ansible_host=node-01
 node-02 ansible_host=node-02
 node-03 ansible_host=node-03
 kube    ansible_host=kube
+
+[emergency_patch]
+alder
+aimax ansible_connection=local ansible_become_method=sudo
 ```
+
+`emergency_patch` is used only by `emergency-patch.yml`. aimax is the Ansible control host itself and uses sudo with a password, so runs that include it need `-K`.
 
 ## Playbook Details
 
@@ -94,6 +101,22 @@ mkdir -p ~/.ansible/tmp
 TMPDIR=~/.ansible/tmp python -m unittest discover -s tests
 ansible-playbook --syntax-check playbooks/kubernetes-nodes-update-v2.yml
 ```
+
+### emergency-patch.yml
+
+Patching after a security alert, separate from the routine updates:
+```bash
+ansible-playbook playbooks/emergency-patch.yml --limit alder
+ansible-playbook playbooks/emergency-patch.yml --limit aimax -K
+ansible-playbook playbooks/emergency-patch.yml --limit kubernetes
+ansible-playbook playbooks/emergency-patch.yml --limit node-02
+ansible-playbook playbooks/emergency-patch.yml -K
+ansible-playbook playbooks/emergency-patch.yml --limit alder -e patch_packages=openssl,curl
+```
+- Arch does not support partial upgrades, so every host gets a full `pacman -Syu`
+- alder and aimax: nothing is restarted and nothing is rebooted; each host reports the number of upgraded packages and `reboot needed: yes/no` (`/run/reboot-required`, or the running kernel's image gone from `/usr/lib/modules`)
+- Kubernetes nodes: runs `kubernetes-nodes-update-v2.yml` unchanged (drain, kubeadm, upgrade, reboot when needed, uncordon, one node at a time)
+- `patch_packages`: prints the installed version of each named package per host and fails the host if one still has an update pending (`pacman -Qu`)
 
 ### update-upgrade.yml
 
