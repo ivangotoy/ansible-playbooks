@@ -11,6 +11,7 @@ Production-grade Ansible playbooks for Linux infrastructure management — Kuber
 |---|---|---|
 | `emergency-patch.yml` | alder, aimax, Kubernetes nodes | Security patching on demand: full `pacman -Syu`, rolling node update for the cluster |
 | `cluster-perf-tuning.yml` | Kubernetes nodes | CPU governor, THP, network buffers, containerd tuning |
+| `pmtu-guard.yml` | Kubernetes nodes | nft table dropping forged ICMP frag-needed below min_pmtu (oss-sec 2026/q4/989) |
 | `kubernetes-nodes-update-v2.yml` | Kubernetes nodes | Rolling OS and Kubernetes upgrade: drain, upgrade, reboot when needed |
 | `refresh-mirrors.yml` | Kubernetes nodes | CachyOS mirror refresh via cachyos-rate-mirrors, then the first 5 servers of every mirrorlist ordered by measured download speed |
 | `update-upgrade.yml` | Mixed (Debian/Arch) | OS-aware package upgrades with async execution |

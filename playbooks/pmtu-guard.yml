@@ -1,8 +1,9 @@
 ---
 # Forged ICMP PMTU guard for IPv4 forwarding hosts (oss-sec 2026/q4/989).
 # Loads only its own nft table; the stock nftables.service stays untouched.
+# Targets the doas-managed nodes; other forwarding hosts need the same two files installed as root.
 - name: Install the forged PMTU guard
-  hosts: kubernetes:alder
+  hosts: kubernetes
   become: true
   gather_facts: false
 
