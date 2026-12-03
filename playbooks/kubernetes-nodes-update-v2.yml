@@ -191,7 +191,7 @@
 
             - name: Upgrade the control plane
               ansible.builtin.command:
-                argv: [kubeadm, upgrade, apply, "v{{ node_update_kube_target }}", --yes]
+                argv: "{{ node_update_kubeadm_apply_cmd }}"
               when: node_update_kubeadm_apply
               changed_when: true
 

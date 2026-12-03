@@ -64,6 +64,14 @@ node_update_kube_step_supported: >-
       and (node_update_kube_target.split('.')[1] | int) - (node_update_api_version.split('.')[1] | int) <= 1)
      if inventory_hostname == node_update_control_plane
      else node_update_kube_target is version(node_update_api_version, '<=') }}
+# CoreDNS is pinned ahead of kubeadm (kubeadm-config dns.imageTag); kubeadm
+# cannot migrate a Corefile from a version it does not know and keeps the
+# pinned image, so these preflight errors are expected. Empty list = none.
+node_update_kubeadm_ignore_preflight: [CoreDNSUnsupportedPlugins, CoreDNSMigration]
+node_update_kubeadm_apply_cmd: >-
+  {{ ['kubeadm', 'upgrade', 'apply', 'v' ~ node_update_kube_target, '--yes']
+     + (['--ignore-preflight-errors=' ~ (node_update_kubeadm_ignore_preflight | join(','))]
+        if node_update_kubeadm_ignore_preflight else []) }}
 node_update_kubeadm_apply: "{{ inventory_hostname == node_update_control_plane and node_update_kube_target != node_update_api_version }}"
 node_update_kubeadm_node: >-
   {{ inventory_hostname != node_update_control_plane
