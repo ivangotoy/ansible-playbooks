@@ -1,0 +1,11 @@
+#!/usr/bin/nft -f
+# Drop forged ICMP frag-needed with a next-hop MTU below net.ipv4.route.min_pmtu (552).
+# Linux >= 4.16 locks such values and IPv4 forwarding then honours them (oss-sec 2026/q4/989).
+table inet pmtuguard
+delete table inet pmtuguard
+table inet pmtuguard {
+	chain in {
+		type filter hook input priority -10; policy accept;
+		icmp type destination-unreachable icmp code frag-needed @th,48,16 < 552 counter drop
+	}
+}

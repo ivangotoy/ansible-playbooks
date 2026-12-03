@@ -1,0 +1,42 @@
+---
+# Forged ICMP PMTU guard for IPv4 forwarding hosts (oss-sec 2026/q4/989).
+# Loads only its own nft table; the stock nftables.service stays untouched.
+- name: Install the forged PMTU guard
+  hosts: kubernetes:alder
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Create the nftables include directory
+      ansible.builtin.file:
+        path: /etc/nftables.d
+        state: directory
+        mode: "0755"
+
+    - name: Install the guard ruleset
+      ansible.builtin.copy:
+        src: files/pmtuguard.nft
+        dest: /etc/nftables.d/pmtuguard.nft
+        mode: "0644"
+      notify: Reload the guard
+
+    - name: Install the guard unit
+      ansible.builtin.copy:
+        src: files/pmtuguard.service
+        dest: /etc/systemd/system/pmtuguard.service
+        mode: "0644"
+      notify: Reload the guard
+
+    - name: Enable and start the guard
+      ansible.builtin.systemd_service:
+        name: pmtuguard
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Reload the guard
+      ansible.builtin.systemd_service:
+        name: pmtuguard
+        state: restarted
+        daemon_reload: true

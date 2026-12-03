@@ -1,0 +1,13 @@
+[Unit]
+Description=Drop forged ICMP frag-needed below min_pmtu (nft table inet pmtuguard)
+Wants=network-pre.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nft -f /etc/nftables.d/pmtuguard.nft
+ExecStop=/usr/bin/nft delete table inet pmtuguard
+
+[Install]
+WantedBy=multi-user.target
