@@ -68,13 +68,18 @@ class KubernetesStepTests(unittest.TestCase):
         self.assertEqual(self.step('kube', '1.50.2-1', 'v1.50.1'), (True, True, False))
         self.assertEqual(self.step('kube', '1.51.0-1', 'v1.50.1'), (True, True, False))
 
-    def test_apply_ignores_only_the_pinned_coredns_preflight_errors(self):
+    def test_apply_passes_the_pinned_coredns_preflight_errors_and_skips_its_phase(self):
         facts = dict(node_update_kube_candidate={'stdout': 'kubeadm 1.50.2-1'})
         self.assertEqual(render('node_update_kubeadm_apply_cmd', **facts),
                          ['kubeadm', 'upgrade', 'apply', 'v1.50.2', '--yes',
-                          '--ignore-preflight-errors=CoreDNSUnsupportedPlugins,CoreDNSMigration'])
-        self.assertEqual(render('node_update_kubeadm_apply_cmd', node_update_kubeadm_ignore_preflight=[], **facts),
+                          '--ignore-preflight-errors=CoreDNSUnsupportedPlugins,CoreDNSMigration',
+                          '--skip-phases=addon/coredns'])
+        self.assertEqual(render('node_update_kubeadm_apply_cmd', node_update_kubeadm_ignore_preflight=[],
+                                node_update_kubeadm_skip_phases=[], **facts),
                          ['kubeadm', 'upgrade', 'apply', 'v1.50.2', '--yes'])
+
+    def test_control_plane_apply_that_failed_after_the_api_server_moved_is_applied_again(self):
+        self.assertEqual(self.step('kube', '1.50.2-1', 'v1.50.2', kubelet='v1.50.1'), (True, True, False))
 
     def test_control_plane_rebuild_or_resume_at_target_skips_apply(self):
         self.assertEqual(self.step('kube', '1.50.1-2', 'v1.50.1'), (True, False, False))

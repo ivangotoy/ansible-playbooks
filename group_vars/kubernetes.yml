@@ -64,15 +64,24 @@ node_update_kube_step_supported: >-
       and (node_update_kube_target.split('.')[1] | int) - (node_update_api_version.split('.')[1] | int) <= 1)
      if inventory_hostname == node_update_control_plane
      else node_update_kube_target is version(node_update_api_version, '<=') }}
-# CoreDNS is pinned ahead of kubeadm (kubeadm-config dns.imageTag); kubeadm
-# cannot migrate a Corefile from a version it does not know and keeps the
-# pinned image, so these preflight errors are expected. Empty list = none.
+# CoreDNS is pinned ahead of kubeadm (kubeadm-config dns.imageTag): kubeadm
+# cannot migrate a Corefile from a version it does not know, so its CoreDNS
+# preflight checks fail and its addon/coredns phase aborts the apply after the
+# control plane is upgraded. Skip both; the pinned CoreDNS stays as it is.
+# Empty lists = none.
 node_update_kubeadm_ignore_preflight: [CoreDNSUnsupportedPlugins, CoreDNSMigration]
+node_update_kubeadm_skip_phases: [addon/coredns]
 node_update_kubeadm_apply_cmd: >-
   {{ ['kubeadm', 'upgrade', 'apply', 'v' ~ node_update_kube_target, '--yes']
      + (['--ignore-preflight-errors=' ~ (node_update_kubeadm_ignore_preflight | join(','))]
-        if node_update_kubeadm_ignore_preflight else []) }}
-node_update_kubeadm_apply: "{{ inventory_hostname == node_update_control_plane and node_update_kube_target != node_update_api_version }}"
+        if node_update_kubeadm_ignore_preflight else [])
+     + (['--skip-phases=' ~ (node_update_kubeadm_skip_phases | join(','))]
+        if node_update_kubeadm_skip_phases else []) }}
+# Keyed on the kubelet, not the API server: kubeadm upgrade apply moves the API
+# server first, so an apply that failed later in its run is applied again.
+node_update_kubeadm_apply: >-
+  {{ inventory_hostname == node_update_control_plane
+     and 'v' ~ node_update_kube_target != node_update_node_before.status.nodeInfo.kubeletVersion }}
 node_update_kubeadm_node: >-
   {{ inventory_hostname != node_update_control_plane
      and 'v' ~ node_update_kube_target != node_update_node_before.status.nodeInfo.kubeletVersion }}
