@@ -223,6 +223,12 @@ class AurListTests(unittest.TestCase):
         self.assertIs(self.failed(1, 'error: failed to connect to the AUR\n'), True)
         self.assertIs(self.failed(2), True)
 
+    def test_aur_query_is_bounded_in_time_like_the_aur_build(self):
+        build = next(task for task in PLAYS[1]['tasks'] if task.get('name') == 'Build and install pending AUR upgrades')
+        self.assertEqual(build['timeout'], '{{ node_update_aur_timeout }}')
+        self.assertEqual(self.task().get('timeout'), '{{ node_update_aur_query_timeout }}')
+        self.assertGreater(int(render('node_update_aur_query_timeout')), 0)
+
 
 class UpgradePlanTests(unittest.TestCase):
     """Tasks of the upgrade play that run per scenario; covers paths not yet run on a live node."""

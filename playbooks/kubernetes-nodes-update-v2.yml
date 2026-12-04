@@ -26,6 +26,7 @@
       become: false
       register: node_update_aur
       changed_when: false
+      timeout: "{{ node_update_aur_query_timeout }}"
       failed_when: >-
         node_update_aur.rc not in [0, 1]
         or (node_update_aur.rc == 1 and node_update_aur.stderr | trim | length > 0)

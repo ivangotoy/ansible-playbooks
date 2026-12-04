@@ -15,6 +15,8 @@ node_update_drain_timeout: 300
 node_update_wait_timeout: 300
 node_update_reboot_timeout: 600
 node_update_aur_timeout: 3600
+# paru -Qua queries the AUR over the network.
+node_update_aur_query_timeout: 300
 
 # Written by the pacman hooks on the nodes; /run is cleared by the reboot.
 node_update_reboot_marker: /run/reboot-required
