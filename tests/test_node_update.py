@@ -204,6 +204,26 @@ class EtcdLookupTests(unittest.TestCase):
         self.assertEqual([n for n in names if re.search(found.group(1), n)], ['etcd'])
 
 
+class AurListTests(unittest.TestCase):
+    """paru -Qua exits 1 both when nothing is pending and on any error (AUR RPC down)."""
+
+    def task(self):
+        return next(task for task in PLAYS[0]['tasks'] if task.get('register') == 'node_update_aur')
+
+    def failed(self, rc, stderr=''):
+        result = {'rc': rc, 'stdout': '', 'stderr': stderr, 'stdout_lines': []}
+        templar = Templar(loader=LOADER, variables=dict(VARS, node_update_aur=result))
+        return templar.evaluate_conditional(self.task()['failed_when'])
+
+    def test_nothing_pending_and_pending_upgrades_pass(self):
+        self.assertIs(self.failed(1), False)
+        self.assertIs(self.failed(0), False)
+
+    def test_error_with_the_nothing_pending_exit_code_fails(self):
+        self.assertIs(self.failed(1, 'error: failed to connect to the AUR\n'), True)
+        self.assertIs(self.failed(2), True)
+
+
 class UpgradePlanTests(unittest.TestCase):
     """Tasks of the upgrade play that run per scenario; covers paths not yet run on a live node."""
 

@@ -18,13 +18,17 @@
       register: node_update_download
       changed_when: "'Retrieving packages' in node_update_download.stdout | default('')"
 
+    # paru exits 1 both when nothing is pending and on any error, such as an
+    # unreachable AUR; only an error writes to stderr.
     - name: List pending AUR upgrades
       ansible.builtin.command:
         argv: [paru, -Qua, --color, never]
       become: false
       register: node_update_aur
       changed_when: false
-      failed_when: node_update_aur.rc not in [0, 1]
+      failed_when: >-
+        node_update_aur.rc not in [0, 1]
+        or (node_update_aur.rc == 1 and node_update_aur.stderr | trim | length > 0)
 
     - name: Read the running kernel release
       ansible.builtin.command:

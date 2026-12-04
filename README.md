@@ -80,7 +80,7 @@ ansible-playbook playbooks/refresh-mirrors.yml
 ansible-playbook playbooks/kubernetes-nodes-update-v2.yml
 ```
 
-1. **Download (all nodes in parallel):** syncs the pacman databases, downloads every pending repository package into the normal pacman cache and lists pending AUR upgrades. A node is also selected when a reboot is outstanding (`/run/reboot-required` exists or the image of the running kernel is gone) or when it still carries the `ansible-node-update/cordoned` annotation of an interrupted run; such a resumed node is drained, rebooted and uncordoned even with nothing pending. Other nodes are left alone; if no node is selected, nothing is drained and only the summary follows.
+1. **Download (all nodes in parallel):** syncs the pacman databases, downloads every pending repository package into the normal pacman cache and lists pending AUR upgrades (an AUR query error stops the run before any node is touched). A node is also selected when a reboot is outstanding (`/run/reboot-required` exists or the image of the running kernel is gone) or when it still carries the `ansible-node-update/cordoned` annotation of an interrupted run; such a resumed node is drained, rebooted and uncordoned even with nothing pending. Other nodes are left alone; if no node is selected, nothing is drained and only the summary follows.
 2. **Upgrade (one node at a time, control plane first, stops on the first failure):**
    - waits until the API answers `/readyz`, every node is Ready and every Deployment is Available
    - only when `kubeadm`/`kubelet` are pending: checks the version step (control plane at most one minor up, a worker never past the API server) before the node is touched
