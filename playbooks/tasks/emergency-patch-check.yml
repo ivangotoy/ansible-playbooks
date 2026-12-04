@@ -1,8 +1,9 @@
 ---
 # -e patch_packages=openssl,curl: show the installed versions and fail the
-# host when one of them still has an update.
+# host when one of them still has an update. An empty list checks nothing:
+# bare pacman -Q/-Qu would cover every installed package.
 - name: Check the named packages
-  when: patch_packages is defined
+  when: patch_packages is defined and emergency_patch_names | length > 0
   become: false
   vars:
     emergency_patch_names: "{{ patch_packages.split(',') | map('trim') | select | list }}"

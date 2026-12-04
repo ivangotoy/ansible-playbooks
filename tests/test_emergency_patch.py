@@ -3,6 +3,8 @@ from pathlib import Path
 import configparser
 import unittest
 
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +42,23 @@ class EmergencyPatchTests(unittest.TestCase):
         self.assertEqual(set(inventory['emergency_patch']), {'alder', 'aimax'})
         self.assertIn('ansible_connection=local', inventory['emergency_patch']['aimax'])
         self.assertEqual(set(inventory['webservers']), {'chia', 'alder'})
+
+
+class PackageCheckTests(unittest.TestCase):
+    def runs(self, **facts):
+        loader = DataLoader()
+        block = loader.load_from_file(str(ROOT / 'playbooks/tasks/emergency-patch-check.yml'), trusted_as_template=True)[0]
+        templar = Templar(loader=loader, variables=dict(block['vars'], **facts))
+        return templar.evaluate_conditional(block['when'])
+
+    def test_check_runs_only_when_packages_are_named(self):
+        self.assertIs(self.runs(), False)
+        self.assertIs(self.runs(patch_packages='openssl, curl'), True)
+
+    def test_empty_package_list_does_not_check_every_package(self):
+        for value in ('', ' , ', ','):
+            with self.subTest(value=value):
+                self.assertIs(self.runs(patch_packages=value), False)
 
 
 if __name__ == '__main__':
