@@ -1,6 +1,8 @@
 [Unit]
 Description=Drop forged ICMP frag-needed below min_pmtu (nft table inet pmtuguard)
 Wants=network-pre.target
+# A flush ruleset in /etc/nftables.conf would remove this table at boot.
+After=nftables.service
 Before=network-pre.target
 
 [Service]
