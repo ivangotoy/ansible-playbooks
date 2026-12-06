@@ -93,7 +93,7 @@ ansible-playbook playbooks/kubernetes-nodes-update-v2.yml
    - builds and installs pending AUR upgrades with `paru -Sua` after the node is back in service
 3. **Summary:** one line per node: packages upgraded, rebooted yes/no, kubelet version, elapsed seconds.
 
-Settings live in `group_vars/kubernetes.yml` (control plane host, node name mapping, timeouts incl. the request timeout of single kubectl calls, reboot package pattern, kubeadm preflight errors to ignore and phases to skip). kubectl runs on the control plane host with `/etc/kubernetes/admin.conf`. The playbook does not use kured and never writes its sentinel.
+Settings live in `group_vars/kubernetes.yml` (control plane host, node name mapping, kubectl and crictl commands, timeouts incl. the request timeout of single kubectl calls, reboot marker path, reboot package pattern, etcd data and backup directories, cordon annotation, kubeadm preflight errors to ignore and phases to skip). kubectl runs on the control plane host with `/etc/kubernetes/admin.conf`. The playbook does not use kured and never writes its sentinel.
 
 After a failure no further node is touched: fix the cause and run the playbook again. A failure between the drain and the uncordon leaves the node cordoned with the annotation, and the next run resumes, reboots and uncordons it. A failure before the drain (waits, version step) leaves the node in service, and a failed AUR build happens after the uncordon; the next run picks such a node up again through its pending upgrades.
 
