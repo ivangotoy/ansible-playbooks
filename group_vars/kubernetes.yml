@@ -27,7 +27,11 @@ node_update_etcd_data: /var/lib/etcd
 node_update_backup_dir: /var/lib/ansible-maintenance/control-plane-backup-{{ node_update_started }}
 
 node_update_repo_pending: "{{ node_update_download.packages | default([]) }}"
-node_update_aur_pending: "{{ node_update_aur.stdout_lines | default([]) }}"
+# paru -Qua also lists IgnorePkg packages, with a translated " [ignored]"
+# suffix; only plain "name old -> new" lines are upgrades.
+node_update_aur_pending: >-
+  {{ node_update_aur.stdout_lines | default([])
+     | select('match', '^\S+ \S+ -> \S+\s*$') | list }}
 node_update_kubernetes_pending: "{{ node_update_repo_pending | intersect(['kubeadm', 'kubelet']) | length > 0 }}"
 node_update_reboot_pending: "{{ node_update_marker_stat.stat.exists or not node_update_kernel_stat.stat.exists }}"
 # A node resumed after an interrupted run is always rebooted: the run may have

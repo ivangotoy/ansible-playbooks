@@ -142,6 +142,13 @@ class ResumeTests(unittest.TestCase):
         self.assertIs(self.select(packages=['bash']), True)
         self.assertIs(self.select(aur=['x 1 -> 2']), True)
 
+    def test_ignored_aur_upgrade_does_not_select_the_node(self):
+        # paru -Qua lists an IgnorePkg package with a translated " [ignored]" suffix.
+        for line in ('x 1 -> 2 [ignored]', 'x 1 -> 2 [ignoriert]'):
+            with self.subTest(line=line):
+                self.assertIs(self.select(aur=[line]), False)
+        self.assertIs(self.select(aur=['x 1 -> 2 [ignored]', 'y 1-1 -> latest-commit']), True)
+
     def test_outstanding_reboot_selects_the_node(self):
         self.assertIs(self.select(marker=True), True)
         self.assertIs(self.select(kernel=False), True)
@@ -297,6 +304,14 @@ class UpgradePlanTests(unittest.TestCase):
     def test_aur_only_node_is_neither_drained_nor_rebooted(self):
         self.assertEqual(self.plan('node-09', aur=['x 1 -> 2']),
                          ['Record the start time', 'Build and install pending AUR upgrades', 'Record the result'])
+
+    def test_ignored_aur_upgrade_is_neither_built_nor_counted(self):
+        self.assertNotIn('Build and install pending AUR upgrades',
+                         self.plan('node-09', packages=['bash'], aur=['x 1 -> 2 [ignored]']))
+        self.assertEqual(render('node_update_summary', node_update_download={'packages': ['a']},
+                                node_update_aur={'stdout_lines': ['x 1 -> 2 [ignored]', 'y 1 -> 2']},
+                                node_update_reported={'stdout': 'v1.50.1'}),
+                         'node-09: 2 packages upgraded, rebooted no, kubelet v1.50.1, 0 s')
 
     def test_resumed_node_is_drained_rebooted_and_uncordoned(self):
         names = self.plan('node-09', resume=True, unschedulable=True,
