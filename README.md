@@ -147,6 +147,14 @@ Sensitive values (API tokens, passwords) are never stored in plaintext. Use Ansi
 ansible-vault create vars/vault.yml
 ansible-playbook playbooks/update-jenkins-plugins.yml -e @vars/vault.yml --ask-vault-pass
 ```
+`.gitignore` keeps `vars/` and vault password files (`.vault_pass*`, `vault_pass*`) out of git.
+
+## Security notes
+
+- Whoever can push to this repository runs code as root on every managed host at the next playbook run: the playbooks become root (`doas`/`sudo`) and the node update uses `/etc/kubernetes/admin.conf` (cluster-admin).
+- `requirements.yml` pins exact collection versions; raise them on purpose after reviewing the release.
+- Accepted risk: the node update builds AUR upgrades with `paru -Sua --noconfirm --skipreview`. A changed PKGBUILD is not reviewed before it is built and installed as root on each node, so every installed AUR package is trusted with its future updates.
+- The control-plane backup directory holds an etcd snapshot and `/etc/kubernetes` with every cluster secret; it is created with mode 0700.
 
 ## Linting
 ```bash
