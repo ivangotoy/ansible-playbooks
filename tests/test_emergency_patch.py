@@ -44,6 +44,22 @@ class EmergencyPatchTests(unittest.TestCase):
         self.assertEqual(set(inventory['webservers']), {'chia', 'alder'})
 
 
+class RebootNeededTests(unittest.TestCase):
+    def needed(self, marker, kernel):
+        loader = DataLoader()
+        play = loader.load_from_file(str(ROOT / 'playbooks/emergency-patch.yml'), trusted_as_template=True)[0]
+        templar = Templar(loader=loader, variables=dict(
+            emergency_patch_marker={'stat': {'exists': marker}},
+            emergency_patch_kernel_stat={'stat': {'exists': kernel}}))
+        return templar.template(play['vars']['emergency_patch_reboot_needed'])
+
+    def test_marker_or_a_replaced_running_kernel_needs_a_reboot(self):
+        for marker, kernel, expected in ((False, True, False), (True, True, True), (False, False, True),
+                                         (True, False, True)):
+            with self.subTest(marker=marker, kernel=kernel):
+                self.assertIs(self.needed(marker, kernel), expected)
+
+
 class PackageCheckTests(unittest.TestCase):
     def runs(self, **facts):
         loader = DataLoader()
