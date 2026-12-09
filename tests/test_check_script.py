@@ -1,0 +1,54 @@
+"""Tests of scripts/check.sh with stub tools first in PATH; no real check runs."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ('python', 'ansible-playbook', 'ansible-lint', 'yamllint')
+STUB = '''#!/bin/sh
+echo "${0##*/} $*" >> "$CHECK_LOG"
+case "${0##*/} $*" in
+  *"$CHECK_FAIL"*) [ -n "$CHECK_FAIL" ] && exit 1 ;;
+esac
+exit 0
+'''
+
+
+class CheckScriptTests(unittest.TestCase):
+    def run_check(self, fail=''):
+        with tempfile.TemporaryDirectory() as scratch:
+            for tool in TOOLS:
+                stub = Path(scratch, tool)
+                stub.write_text(STUB)
+                stub.chmod(0o755)
+            log = Path(scratch, 'calls.log')
+            env = dict(os.environ, PATH=scratch + os.pathsep + os.environ['PATH'],
+                       CHECK_LOG=str(log), CHECK_FAIL=fail, TMPDIR=scratch)
+            result = subprocess.run([str(ROOT / 'scripts/check.sh')], env=env, capture_output=True, text=True,
+                                    check=False)
+            return result, [call.strip() for call in log.read_text().splitlines()]
+
+    def test_every_check_runs_and_a_clean_run_exits_zero(self):
+        result, calls = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        playbooks = sorted(path.name for path in (ROOT / 'playbooks').glob('*.yml'))
+        syntax = sorted(call.split()[-1].split('/')[-1] for call in calls if '--syntax-check' in call)
+        self.assertEqual(syntax, playbooks)
+        self.assertIn('python -m unittest discover -s tests', calls)
+        self.assertIn('ansible-lint', calls)
+        self.assertTrue(any(call.startswith('yamllint ') for call in calls))
+        self.assertTrue(any(call.startswith('python -m py_compile playbooks/files/') for call in calls))
+
+    def test_any_failing_check_fails_the_run_and_the_later_checks_still_run(self):
+        for fail in ('unittest', 'emergency-patch.yml', 'ansible-lint', 'yamllint', 'py_compile'):
+            with self.subTest(fail=fail):
+                result, calls = self.run_check(fail)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn('FAILED', result.stdout)
+                self.assertTrue(any('py_compile' in call for call in calls))
+
+
+if __name__ == '__main__':
+    unittest.main()

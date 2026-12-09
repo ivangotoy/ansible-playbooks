@@ -97,12 +97,7 @@ Settings live in `group_vars/kubernetes.yml` (control plane host, node name mapp
 
 After a failure no further node is touched: fix the cause and run the playbook again. A failure between the drain and the uncordon leaves the node cordoned with the annotation, and the next run resumes, reboots and uncordons it. The next run still waits for every Deployment to be Available before it drains a node, so a Deployment whose pods can only run on the cordoned node (a node-local volume, a nodeSelector, no room elsewhere) stops it at that wait each time: uncordon that node with `kubectl uncordon` and keep the annotation, and the next run drains, reboots and uncordons it as usual. A failure before the drain (waits, version step) leaves the node in service, and a failed AUR build happens after the uncordon; the next run picks such a node up again through its pending upgrades.
 
-Offline checks (no managed host is contacted; the tests need `TMPDIR` set to an existing directory):
-```bash
-mkdir -p ~/.ansible/tmp
-TMPDIR=~/.ansible/tmp python -m unittest discover -s tests
-ansible-playbook --syntax-check playbooks/kubernetes-nodes-update-v2.yml
-```
+Offline checks of these decisions: `scripts/check.sh` (see [Checks](#checks)).
 
 ### emergency-patch.yml
 
@@ -156,10 +151,13 @@ ansible-playbook playbooks/update-jenkins-plugins.yml -e @vars/vault.yml --ask-v
 - Accepted risk: the node update builds AUR upgrades with `paru -Sua --noconfirm --skipreview`. A changed PKGBUILD is not reviewed before it is built and installed as root on each node, so every installed AUR package is trusted with its future updates.
 - The control-plane backup directory holds an etcd snapshot and `/etc/kubernetes` with every cluster secret; it is created with mode 0700.
 
-## Linting
+## Checks
+
+One command runs every offline check; no managed host is contacted:
 ```bash
-ansible-lint playbooks/
+scripts/check.sh
 ```
+It runs the unit tests (`python -m unittest discover -s tests`), `ansible-playbook --syntax-check` on every playbook, `ansible-lint`, `yamllint` (long lines are reported as warnings) and `python -m py_compile` on the Python helpers and tests. The tools come from `PATH` (activate the virtualenv that holds `ansible`, `ansible-lint` and `yamllint` first). Temporary files, `ANSIBLE_HOME` and the Python bytecode go to a directory under `$TMPDIR` (or `/tmp`) that is removed afterwards. Every check runs even after a failure; the script prints `FAILED: <check>` for each failed one and exits 1.
 
 ## Environment
 
