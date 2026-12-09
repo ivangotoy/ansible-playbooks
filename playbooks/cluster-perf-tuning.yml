@@ -1,6 +1,7 @@
 ---
 # Kubernetes cluster performance tuning
 # Applies: CPU governor, THP, network buffers, containerd optimizations
+# Variables: group_vars/kubernetes.yml (cluster_perf_sysctl)
 # Containerd changes require Python 3.11+ and native config validation.
 
 - name: Phase 1 - sysctl + CPU governor + THP (all nodes, zero downtime)
@@ -43,23 +44,7 @@
         state: present
         sysctl_file: /etc/sysctl.d/99-zz-k8s-perf.conf
         reload: true
-      loop:
-        - key: net.core.rmem_max
-          value: "134217728"
-        - key: net.core.wmem_max
-          value: "134217728"
-        - key: net.core.rmem_default
-          value: "67108864"
-        - key: net.core.wmem_default
-          value: "67108864"
-        - key: net.ipv4.tcp_rmem
-          value: "4096 87380 134217728"
-        - key: net.ipv4.tcp_wmem
-          value: "4096 65536 134217728"
-        - key: net.core.netdev_max_backlog
-          value: "16384"
-        - key: net.ipv4.tcp_slow_start_after_idle
-          value: "0"
+      loop: "{{ cluster_perf_sysctl | dict2items }}"
 
   handlers:
     - name: Apply the CPU governor

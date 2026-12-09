@@ -10,4 +10,5 @@ Notable changes to the playbooks, their variables and the checks. This repositor
 - Tests of the reboot check of `emergency-patch.yml`, the OS grouping of `update-upgrade.yml`, the change report of `refresh-mirrors.yml` and the handler names of `cluster-perf-tuning.yml`.
 
 ### Changed
+- `cluster-perf-tuning.yml`: the sysctl keys and values moved unchanged to `cluster_perf_sysctl` in `group_vars/kubernetes.yml`, so they can be tuned without editing the playbook.
 - `emergency-patch.yml`: the per-host result of the `emergency_patch` play lists the names of the upgraded packages after their count.
