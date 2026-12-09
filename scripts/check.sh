@@ -7,7 +7,8 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/ansible-playbooks-check.XXXXXX") || exit 2
 trap 'rm -rf "$scratch"' EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mkdir "$scratch/home" "$scratch/local" || exit 2
 export TMPDIR="$scratch" PYTHONPYCACHEPREFIX="$scratch/pycache" ANSIBLE_CONFIG="$PWD/ansible.cfg" \
   ANSIBLE_HOME="$scratch/home" ANSIBLE_LOCAL_TEMP="$scratch/local"
