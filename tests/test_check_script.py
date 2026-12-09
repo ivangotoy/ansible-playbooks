@@ -1,5 +1,7 @@
 """Tests of scripts/check.sh with stub tools first in PATH; no real check runs."""
 import os
+import signal
+import time
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ('python', 'ansible-playbook', 'ansible-lint', 'yamllint')
 STUB = '''#!/bin/sh
 echo "${0##*/} $*" >> "$CHECK_LOG"
+[ -n "${CHECK_HOLD:-}" ] && : > "$CHECK_HOLD" && sleep 1
 case "${0##*/} $*" in
   *"$CHECK_FAIL"*) [ -n "$CHECK_FAIL" ] && exit 1 ;;
 esac
@@ -56,6 +59,31 @@ class CheckScriptTests(unittest.TestCase):
         self.assertIn('FAILED: unittest', result.stdout)
         self.assertFalse(any('unittest discover' in call for call in calls))
         self.assertTrue(any('py_compile' in call for call in calls))
+
+    def test_a_terminated_run_exits_143_and_removes_its_temporary_directory(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            for tool in TOOLS:
+                stub = Path(scratch, tool)
+                stub.write_text(STUB)
+                stub.chmod(0o755)
+            hold = Path(scratch, 'started')
+            env = dict(os.environ, PATH=scratch + os.pathsep + os.environ['PATH'],
+                       CHECK_LOG=str(Path(scratch, 'calls.log')), CHECK_FAIL='', CHECK_HOLD=str(hold),
+                       TMPDIR=scratch)
+            proc = subprocess.Popen([str(ROOT / 'scripts/check.sh')], env=env, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL)
+            try:
+                deadline = time.monotonic() + 10
+                while not hold.exists() and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertTrue(hold.exists(), 'check.sh never reached its first tool')
+                proc.send_signal(signal.SIGTERM)
+                self.assertEqual(proc.wait(timeout=10), 143)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+            self.assertEqual(list(Path(scratch).glob('ansible-playbooks-check.*')), [])
 
 
 if __name__ == '__main__':
