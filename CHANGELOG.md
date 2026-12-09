@@ -1,0 +1,13 @@
+# Changelog
+
+Notable changes to the playbooks, their variables and the checks. This repository has no releases or tags; changes before this file are in the git log.
+
+## Unreleased
+
+### Added
+- `scripts/check.sh` runs every offline check (unit tests, syntax check of every playbook, `ansible-lint`, `yamllint`, `py_compile`) with the tools from `PATH` and exits 1 when any check failed.
+- `kubernetes-nodes-update-v2.yml`: plan mode, `-e node_update_plan=true` (default `false`). Step 1 still syncs the package databases and downloads the pending packages, then each node's plan is printed: drain, reboot and why, resume, pending repository and AUR packages. No node is drained, upgraded or rebooted and no AUR package is built.
+- Tests of the reboot check of `emergency-patch.yml`, the OS grouping of `update-upgrade.yml`, the change report of `refresh-mirrors.yml` and the handler names of `cluster-perf-tuning.yml`.
+
+### Changed
+- `emergency-patch.yml`: the per-host result of the `emergency_patch` play lists the names of the upgraded packages after their count.
