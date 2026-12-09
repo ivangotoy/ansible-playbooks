@@ -60,6 +60,25 @@ class RebootNeededTests(unittest.TestCase):
                 self.assertIs(self.needed(marker, kernel), expected)
 
 
+class SummaryTests(unittest.TestCase):
+    def summary(self, upgrade):
+        loader = DataLoader()
+        play = loader.load_from_file(str(ROOT / 'playbooks/emergency-patch.yml'), trusted_as_template=True)[0]
+        task = next(task for task in play['tasks'] if task['name'] == 'Show the result per host')
+        templar = Templar(loader=loader, variables=dict(
+            play['vars'], **task.get('vars', {}), inventory_hostname='alder', emergency_patch_upgrade=upgrade,
+            emergency_patch_marker={'stat': {'exists': False}}, emergency_patch_kernel_stat={'stat': {'exists': True}}))
+        return templar.template(task['ansible.builtin.debug']['msg'])
+
+    def test_summary_names_the_upgraded_packages(self):
+        self.assertEqual(self.summary({'changed': True, 'packages': ['curl', 'openssl']}),
+                         'alder: 2 packages upgraded: curl openssl, reboot needed: no')
+
+    def test_summary_of_a_host_without_upgrades(self):
+        self.assertEqual(self.summary({'changed': False, 'msg': 'Nothing to upgrade'}),
+                         'alder: 0 packages upgraded, reboot needed: no')
+
+
 class PackageCheckTests(unittest.TestCase):
     def runs(self, **facts):
         loader = DataLoader()

@@ -117,7 +117,7 @@ ansible-playbook playbooks/emergency-patch.yml -K
 ansible-playbook playbooks/emergency-patch.yml --limit alder -e patch_packages=openssl,curl
 ```
 - Arch does not support partial upgrades, so every host gets a full `pacman -Syu`
-- alder and aimax: nothing is restarted and nothing is rebooted; each host reports the number of upgraded packages and `reboot needed: yes/no` (`/run/reboot-required`, or the running kernel's image gone from `/usr/lib/modules`)
+- alder and aimax: nothing is restarted and nothing is rebooted; each host reports the number and names of the upgraded packages and `reboot needed: yes/no`, for example `alder: 2 packages upgraded: curl openssl, reboot needed: no` (`/run/reboot-required`, or the running kernel's image gone from `/usr/lib/modules`)
 - Kubernetes nodes: runs `kubernetes-nodes-update-v2.yml` unchanged (drain, kubeadm, upgrade, reboot when needed, uncordon, one node at a time)
 - `patch_packages`: prints the installed version of each named package per host and fails the host if one still has an update pending (`pacman -Qu`)
 - `-e node_update_plan=true` applies to the imported node update only: the Kubernetes nodes are planned and not patched, while the `emergency_patch` hosts still get the full `pacman -Syu`. With `patch_packages` set, the check then fails every node where a named package is still pending.

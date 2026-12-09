@@ -41,8 +41,11 @@
     - name: Show the result per host
       ansible.builtin.debug:
         msg: >-
-          {{ inventory_hostname }}: {{ emergency_patch_upgrade.packages | default([]) | length }} packages upgraded,
+          {{ inventory_hostname }}: {{ names | length }} packages upgraded{{
+          (': ' ~ names | join(' ')) if names else '' }},
           reboot needed: {{ 'yes' if emergency_patch_reboot_needed else 'no' }}
+      vars:
+        names: "{{ emergency_patch_upgrade.packages | default([]) | list }}"
 
     - name: Check the named packages
       ansible.builtin.import_tasks: tasks/emergency-patch-check.yml
