@@ -93,7 +93,13 @@ ansible-playbook playbooks/kubernetes-nodes-update-v2.yml
    - builds and installs pending AUR upgrades with `paru -Sua` after the node is back in service
 3. **Summary:** one line per node: packages upgraded, rebooted yes/no, kubelet version, elapsed seconds.
 
-Settings live in `group_vars/kubernetes.yml` (control plane host, node name mapping, kubectl and crictl commands, timeouts incl. the request timeout of single kubectl calls, reboot marker path, reboot package pattern, etcd data and backup directories, cordon annotation, kubeadm preflight errors to ignore and phases to skip). kubectl runs on the control plane host with `/etc/kubernetes/admin.conf`. The playbook does not use kured and never writes its sentinel.
+Plan mode shows what a run would do before any node is drained:
+```bash
+ansible-playbook playbooks/kubernetes-nodes-update-v2.yml -e node_update_plan=true
+```
+Step 1 runs as usual (it syncs the package databases and downloads the pending packages into the cache, so it is not read-only), then prints one line per node instead of the summary, for example `node-01: drain yes, reboot yes (glibc), resume no; repository: bash glibc; AUR: none`. The reboot reasons are the ones known before the install (reboot marker, running kernel image gone, cordon of an interrupted run, boot-critical packages); a node without one is rebooted only if the install replaces the running kernel or a pacman hook writes the reboot marker. No node is selected, so nothing is drained, installed, rebooted or uncordoned and no AUR package is built.
+
+Settings live in `group_vars/kubernetes.yml` (plan mode switch `node_update_plan`, control plane host, node name mapping, kubectl and crictl commands, timeouts incl. the request timeout of single kubectl calls, reboot marker path, reboot package pattern, etcd data and backup directories, cordon annotation, kubeadm preflight errors to ignore and phases to skip). kubectl runs on the control plane host with `/etc/kubernetes/admin.conf`. The playbook does not use kured and never writes its sentinel.
 
 After a failure no further node is touched: fix the cause and run the playbook again. A failure between the drain and the uncordon leaves the node cordoned with the annotation, and the next run resumes, reboots and uncordons it. The next run still waits for every Deployment to be Available before it drains a node, so a Deployment whose pods can only run on the cordoned node (a node-local volume, a nodeSelector, no room elsewhere) stops it at that wait each time: uncordon that node with `kubectl uncordon` and keep the annotation, and the next run drains, reboots and uncordons it as usual. A failure before the drain (waits, version step) leaves the node in service, and a failed AUR build happens after the uncordon; the next run picks such a node up again through its pending upgrades.
 
@@ -114,6 +120,7 @@ ansible-playbook playbooks/emergency-patch.yml --limit alder -e patch_packages=o
 - alder and aimax: nothing is restarted and nothing is rebooted; each host reports the number of upgraded packages and `reboot needed: yes/no` (`/run/reboot-required`, or the running kernel's image gone from `/usr/lib/modules`)
 - Kubernetes nodes: runs `kubernetes-nodes-update-v2.yml` unchanged (drain, kubeadm, upgrade, reboot when needed, uncordon, one node at a time)
 - `patch_packages`: prints the installed version of each named package per host and fails the host if one still has an update pending (`pacman -Qu`)
+- `-e node_update_plan=true` applies to the imported node update only: the Kubernetes nodes are planned and not patched, while the `emergency_patch` hosts still get the full `pacman -Syu`. With `patch_packages` set, the check then fails every node where a named package is still pending.
 
 ### update-upgrade.yml
 

@@ -177,8 +177,7 @@ class PlaybookTests(unittest.TestCase):
 
     def test_selection_and_upgrade_cover_resumed_nodes(self):
         tasks = {task['name']: task for task in PLAYS[0]['tasks']}
-        self.assertEqual(tasks['Select the nodes that have upgrades or need to be resumed']['when'],
-                         'node_update_selected')
+        self.assertIn('node_update_selected', tasks['Select the nodes that have upgrades or need to be resumed']['when'])
         block = PLAYS[1]['tasks'][1]
         self.assertIn('node_update_resume', block['when'])
 
@@ -196,6 +195,83 @@ class PlaybookTests(unittest.TestCase):
         order = [names.index(name) for name in ('Mark the node as cordoned by this run', 'Drain the node',
                                                 'Uncordon the node', 'Remove the cordon mark of this run')]
         self.assertEqual(order, sorted(order))
+
+
+class PlanModeTests(unittest.TestCase):
+    """-e node_update_plan=true: play 1 prints the plan per node and no node reaches play 2."""
+
+    def facts(self, packages=(), aur=(), marker=False, kernel=True, annotations=None, plan=False):
+        metadata = {} if annotations is None else {'annotations': annotations}
+        facts = dict(VARS, inventory_hostname='node-09', node_update_plan=plan,
+                     node_update_download={'packages': list(packages)}, node_update_aur={'stdout_lines': list(aur)},
+                     node_update_marker_stat=stat(marker), node_update_kernel_stat=stat(kernel),
+                     node_update_node_check={'stdout': json.dumps({'metadata': metadata})})
+        templar = Templar(loader=LOADER, variables=facts)
+        facts['node_update_resume'] = templar.template(VARS['node_update_resume_needed'])
+        facts['node_update_selected'] = templar.template(VARS['node_update_selected'])
+        return facts
+
+    def plan(self, **kwargs):
+        return Templar(loader=LOADER, variables=self.facts(**kwargs)).template(VARS['node_update_plan_summary'])
+
+    def runs(self, task, **kwargs):
+        when = task.get('when', [])
+        templar = Templar(loader=LOADER, variables=self.facts(**kwargs))
+        return all(templar.evaluate_conditional(c) for c in ([when] if isinstance(when, str) else when))
+
+    def test_plan_is_off_by_default(self):
+        self.assertIs(VARS['node_update_plan'], False)
+
+    def test_plan_names_the_packages_and_the_reboot_reasons(self):
+        self.assertEqual(self.plan(packages=['bash', 'glibc'], aur=['x 1 -> 2', 'y 1 -> 2 [ignored]'], marker=True),
+                         'node-09: drain yes, reboot yes (reboot marker, glibc), resume yes; '
+                         'repository: bash glibc; AUR: x')
+
+    def test_plan_of_an_ordinary_upgrade_leaves_the_reboot_to_the_install(self):
+        self.assertEqual(self.plan(packages=['bash']),
+                         'node-09: drain yes, reboot only if the install replaces the running kernel or a hook '
+                         'writes /run/reboot-required, resume no; repository: bash; AUR: none')
+
+    def test_plan_of_an_idle_an_aur_only_and_an_interrupted_node(self):
+        self.assertEqual(self.plan(), 'node-09: drain no, reboot no, resume no; repository: none; AUR: none')
+        self.assertEqual(self.plan(aur=['x 1 -> 2']), 'node-09: drain no, reboot no, resume no; repository: none; AUR: x')
+        self.assertEqual(self.plan(annotations={VARS['node_update_cordon_annotation']: '1700000000'}),
+                         'node-09: drain yes, reboot yes (cordon of an interrupted run), resume yes; '
+                         'repository: none; AUR: none')
+        self.assertEqual(self.plan(kernel=False),
+                         'node-09: drain yes, reboot yes (running kernel image gone), resume yes; '
+                         'repository: none; AUR: none')
+
+    def test_plan_matches_the_drain_and_reboot_decisions_of_play_2(self):
+        block = PLAYS[1]['tasks'][1]
+        reboot = next(task for task in tasks([block]) if task.get('name') == 'Reboot the node')
+        mark = VARS['node_update_cordon_annotation']
+        for case in ({}, {'packages': ['bash']}, {'packages': ['systemd']}, {'aur': ['x 1 -> 2']},
+                     {'marker': True}, {'kernel': False}, {'annotations': {mark: '1'}}):
+            with self.subTest(case=case):
+                summary = self.plan(**case)
+                drain = self.runs(block, **case)
+                self.assertEqual(summary.split(', ')[0].endswith('drain yes'), drain)
+                if drain:
+                    self.assertEqual('reboot yes' in summary, self.runs(reboot, **case))
+
+    def test_plan_mode_shows_the_plan_and_selects_no_node(self):
+        play1 = {task['name']: task for task in PLAYS[0]['tasks']}
+        show, select = play1['Show the plan per node'], play1['Select the nodes that have upgrades or need to be resumed']
+        for plan in (True, 'true', 'yes'):
+            with self.subTest(plan=plan):
+                self.assertIs(self.runs(show, packages=['bash'], plan=plan), True)
+                self.assertIs(self.runs(select, packages=['bash'], plan=plan), False)
+        for plan in (False, 'false'):
+            with self.subTest(plan=plan):
+                self.assertIs(self.runs(show, packages=['bash'], plan=plan), False)
+                self.assertIs(self.runs(select, packages=['bash'], plan=plan), True)
+
+    def test_plan_mode_skips_the_summary_of_upgraded_packages(self):
+        for task in PLAYS[2]['tasks']:
+            with self.subTest(task=task['name']):
+                self.assertIs(self.runs(task, packages=['bash'], plan='true'), False)
+                self.assertIs(self.runs(task, packages=['bash']), True)
 
 
 class EtcdLookupTests(unittest.TestCase):

@@ -59,10 +59,18 @@
       ansible.builtin.set_fact:
         node_update_resume: "{{ node_update_resume_needed }}"
 
+    - name: Show the plan per node
+      ansible.builtin.debug:
+        msg: "{{ node_update_plan_summary }}"
+      when: node_update_plan | bool
+
+    # Plan mode selects no node, so play 2 runs nothing.
     - name: Select the nodes that have upgrades or need to be resumed
       ansible.builtin.group_by:
         key: node_update_pending
-      when: node_update_selected
+      when:
+        - node_update_selected
+        - not node_update_plan | bool
       changed_when: false
 
 - name: Upgrade the pending nodes one at a time, control plane first
@@ -322,7 +330,9 @@
       delegate_to: "{{ node_update_control_plane }}"
       register: node_update_reported
       changed_when: false
+      when: not node_update_plan | bool
 
     - name: Show the result per node
       ansible.builtin.debug:
         msg: "{{ node_update_summary }}"
+      when: not node_update_plan | bool

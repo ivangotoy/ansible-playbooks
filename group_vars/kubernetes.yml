@@ -1,6 +1,11 @@
 ---
 # Settings and derived values of playbooks/kubernetes-nodes-update-v2.yml.
 
+# -e node_update_plan=true: play 1 still syncs the package databases and
+# downloads the pending packages into the cache, then prints
+# node_update_plan_summary per node; no node is drained, upgraded or rebooted
+# and no AUR package is built.
+node_update_plan: false
 node_update_control_plane: kube
 node_update_node_name: "{{ 'kube-controller' if inventory_hostname == node_update_control_plane else inventory_hostname }}"
 node_update_kubectl: [kubectl, --kubeconfig=/etc/kubernetes/admin.conf]
@@ -53,6 +58,24 @@ node_update_resume_needed: "{{ node_update_reboot_pending or node_update_cordone
 node_update_selected: >-
   {{ node_update_repo_pending | length > 0 or node_update_aur_pending | length > 0
      or node_update_resume_needed }}
+
+# Known before the install; play 2 checks the kernel image and the marker again
+# after it, so an upgrade that replaces the running kernel also reboots.
+node_update_reboot_reasons: >-
+  {{ (['reboot marker'] if node_update_marker_stat.stat.exists else [])
+     + (['running kernel image gone'] if not node_update_kernel_stat.stat.exists else [])
+     + (['cordon of an interrupted run'] if node_update_cordoned_by_run else [])
+     + node_update_repo_pending | select('match', node_update_reboot_packages) | list }}
+node_update_plan_drain: "{{ node_update_repo_pending | length > 0 or node_update_resume | default(false) }}"
+node_update_plan_summary: >-
+  {{ node_update_node_name }}:
+  drain {{ 'yes' if node_update_plan_drain else 'no' }},
+  reboot {{ 'no' if not node_update_plan_drain
+  else 'yes (' ~ node_update_reboot_reasons | join(', ') ~ ')' if node_update_reboot_reasons
+  else 'only if the install replaces the running kernel or a hook writes ' ~ node_update_reboot_marker }},
+  resume {{ 'yes' if node_update_resume | default(false) else 'no' }};
+  repository: {{ node_update_repo_pending | join(' ') or 'none' }};
+  AUR: {{ node_update_aur_pending | map('split') | map('first') | join(' ') or 'none' }}
 
 node_update_node_before: "{{ node_update_node_read.stdout | from_json }}"
 node_update_was_cordoned: >-
