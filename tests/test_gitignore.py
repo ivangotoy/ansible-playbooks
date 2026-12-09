@@ -1,4 +1,4 @@
-"""Tests that git refuses to track secret files by default."""
+"""Tests that git refuses to track secret files and tool caches by default."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -18,6 +18,11 @@ class GitignoreTests(unittest.TestCase):
 
     def test_vault_password_files_are_ignored(self):
         for path in ('.vault_pass', '.vault_pass.txt', 'vault_pass.txt', 'site.vault_pass'):
+            with self.subTest(path=path):
+                self.assert_ignored(path)
+
+    def test_tool_caches_are_ignored(self):
+        for path in ('.ansible/roles/example/tasks/main.yml', '.pytest_cache/README.md'):
             with self.subTest(path=path):
                 self.assert_ignored(path)
 
