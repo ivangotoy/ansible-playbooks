@@ -2,6 +2,7 @@
 # Offline checks of this repository; no managed host is contacted.
 # Tools come from PATH: python (with ansible-core and PyYAML), ansible-playbook,
 # ansible-lint and yamllint. Every check runs; the exit status is 1 when any failed.
+# The unit tests fail with one message when python cannot import ansible and yaml.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/ansible-playbooks-check.XXXXXX") || exit 2
@@ -24,6 +25,14 @@ check() {
   fi
 }
 
+unittest() {
+  if ! python -c 'import ansible, yaml' > /dev/null 2>&1; then
+    echo "python cannot import ansible and yaml: put the virtualenv that holds them first in PATH"
+    return 1
+  fi
+  python -m unittest discover -s tests
+}
+
 syntax() {
   rc=0
   for playbook in playbooks/*.yml; do
@@ -32,7 +41,7 @@ syntax() {
   return $rc
 }
 
-check unittest python -m unittest discover -s tests
+check unittest unittest
 check syntax syntax
 check ansible-lint ansible-lint
 # Long lines are reported but do not fail the check.

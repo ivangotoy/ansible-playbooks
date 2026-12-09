@@ -49,6 +49,14 @@ class CheckScriptTests(unittest.TestCase):
                 self.assertIn('FAILED', result.stdout)
                 self.assertTrue(any('py_compile' in call for call in calls))
 
+    def test_python_without_ansible_fails_the_unit_tests_with_one_message(self):
+        result, calls = self.run_check('import ansible')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('python cannot import ansible and yaml', result.stdout)
+        self.assertIn('FAILED: unittest', result.stdout)
+        self.assertFalse(any('unittest discover' in call for call in calls))
+        self.assertTrue(any('py_compile' in call for call in calls))
+
 
 if __name__ == '__main__':
     unittest.main()

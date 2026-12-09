@@ -164,7 +164,7 @@ One command runs every offline check; no managed host is contacted:
 ```bash
 scripts/check.sh
 ```
-It runs the unit tests (`python -m unittest discover -s tests`), `ansible-playbook --syntax-check` on every playbook, `ansible-lint`, `yamllint` (long lines are reported as warnings) and `python -m py_compile` on the Python helpers and tests. The tools come from `PATH` (activate the virtualenv that holds `ansible`, `ansible-lint` and `yamllint` first). Temporary files, `ANSIBLE_HOME` and the Python bytecode go to a directory under `$TMPDIR` (or `/tmp`) that is removed afterwards. Every check runs even after a failure; the script prints `FAILED: <check>` for each failed one and exits 1.
+It runs the unit tests (`python -m unittest discover -s tests`), `ansible-playbook --syntax-check` on every playbook, `ansible-lint`, `yamllint` (long lines are reported as warnings) and `python -m py_compile` on the Python helpers and tests. The tools come from `PATH` (activate the virtualenv that holds `ansible`, `ansible-lint` and `yamllint` first); when `python` cannot import `ansible` and `yaml`, the unit-test check fails with one line that says so. Temporary files, `ANSIBLE_HOME` and the Python bytecode go to a directory under `$TMPDIR` (or `/tmp`) that is removed afterwards. Every check runs even after a failure; the script prints `FAILED: <check>` for each failed one and exits 1.
 
 ## Environment
 
