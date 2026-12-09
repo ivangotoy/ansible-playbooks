@@ -149,7 +149,7 @@ Sensitive values (API tokens, passwords) are never stored in plaintext. Use Ansi
 ansible-vault create vars/vault.yml
 ansible-playbook playbooks/update-jenkins-plugins.yml -e @vars/vault.yml --ask-vault-pass
 ```
-`.gitignore` keeps `vars/` and vault password files (`.vault_pass*`, `vault_pass*`) out of git.
+`.gitignore` keeps `vars/` and vault password files (`.vault_pass*`, `*.vault_pass`, `vault_pass*`) out of git.
 
 ## Security notes
 
