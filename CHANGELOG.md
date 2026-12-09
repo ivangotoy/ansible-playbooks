@@ -13,3 +13,6 @@ Notable changes to the playbooks, their variables and the checks. This repositor
 - `cluster-perf-tuning.yml`: the sysctl keys and values moved unchanged to `cluster_perf_sysctl` in `group_vars/kubernetes.yml`, so they can be tuned without editing the playbook.
 - `.gitignore` ignores the caches of ansible-lint (`.ansible/`) and pytest (`.pytest_cache/`).
 - `emergency-patch.yml`: the per-host result of the `emergency_patch` play lists the names of the upgraded packages after their count.
+
+### Fixed
+- `tests/test_gitignore.py` asks a git repository of its own that holds only `.gitignore`, so the tests and `scripts/check.sh` also pass in an archive download without `.git` and no longer answer from an enclosing repository.
