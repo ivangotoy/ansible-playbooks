@@ -119,7 +119,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual(render('node_update_summary', node_update_download={'packages': ['a', 'b']},
                                 node_update_aur={'stdout_lines': ['x 1 -> 2']}, node_update_rebooted=True,
                                 node_update_elapsed=97, node_update_reported=reported),
-                         'node-09: 3 packages upgraded, rebooted yes, kubelet v1.50.1, 97 s')
+                         'node-09: 3 packages upgraded: a b x, rebooted yes, kubelet v1.50.1, 97 s')
         self.assertEqual(render('node_update_summary', node_update_download={}, node_update_aur={'stdout_lines': []},
                                 node_update_reported=reported),
                          'node-09: 0 packages upgraded, rebooted no, kubelet v1.50.1, 0 s')
@@ -387,7 +387,7 @@ class UpgradePlanTests(unittest.TestCase):
         self.assertEqual(render('node_update_summary', node_update_download={'packages': ['a']},
                                 node_update_aur={'stdout_lines': ['x 1 -> 2 [ignored]', 'y 1 -> 2']},
                                 node_update_reported={'stdout': 'v1.50.1'}),
-                         'node-09: 2 packages upgraded, rebooted no, kubelet v1.50.1, 0 s')
+                         'node-09: 2 packages upgraded: a y, rebooted no, kubelet v1.50.1, 0 s')
 
     def test_resumed_node_is_drained_rebooted_and_uncordoned(self):
         names = self.plan('node-09', resume=True, unschedulable=True,

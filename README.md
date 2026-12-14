@@ -91,7 +91,7 @@ ansible-playbook playbooks/kubernetes-nodes-update-v2.yml
    - reboots with `ansible.builtin.reboot` when the image of the running kernel is gone, `/run/reboot-required` exists or a boot-critical package was upgraded (`node_update_reboot_packages`) or the node is resumed from an interrupted run; otherwise restarts only containerd and the kubelet when their packages changed
    - waits until the node reports the new boot ID, the installed kubelet version and Ready, then uncordons it and removes the annotation. A node that was cordoned before the run (without the annotation) stays cordoned.
    - builds and installs pending AUR upgrades with `paru -Sua` after the node is back in service
-3. **Summary:** one line per node: packages upgraded, rebooted yes/no, kubelet version, elapsed seconds.
+3. **Summary:** one line per node: the number and names of the upgraded packages (repository, then AUR), rebooted yes/no, kubelet version and elapsed seconds, for example `node-01: 2 packages upgraded: bash glibc, rebooted yes, kubelet v1.50.1, 97 s`.
 
 Plan mode shows what a run would do before any node is drained:
 ```bash

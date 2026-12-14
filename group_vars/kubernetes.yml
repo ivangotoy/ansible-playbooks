@@ -128,9 +128,13 @@ node_update_kubeadm_node: >-
   {{ inventory_hostname != node_update_control_plane
      and 'v' ~ node_update_kube_target != node_update_node_before.status.nodeInfo.kubeletVersion }}
 
+# Repository packages, then AUR packages by name.
+node_update_upgraded: >-
+  {{ node_update_repo_pending + node_update_aur_pending | map('split') | map('first') | list }}
 node_update_summary: >-
   {{ node_update_node_name }}:
-  {{ node_update_repo_pending | length + node_update_aur_pending | length }} packages upgraded,
+  {{ node_update_upgraded | length }} packages upgraded{{
+  (': ' ~ node_update_upgraded | join(' ')) if node_update_upgraded else '' }},
   rebooted {{ 'yes' if node_update_rebooted | default(false) else 'no' }},
   kubelet {{ node_update_reported.stdout }},
   {{ node_update_elapsed | default(0) }} s
