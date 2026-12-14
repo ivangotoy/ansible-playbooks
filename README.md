@@ -171,6 +171,7 @@ ansible-playbook playbooks/pmtu-guard.yml
 ```
 - installs `/etc/nftables.d/pmtuguard.nft`: its own table `inet pmtuguard` with one input chain that drops ICMP destination-unreachable/frag-needed with a next-hop MTU below 552 (and counts them); the stock `nftables.service` and its ruleset are not touched
 - installs and enables `pmtuguard.service` (oneshot, loads the file after `nftables.service` and before `network-pre.target`, deletes the table when stopped); a changed file or unit restarts it
+- each run also checks the table with `nft list table inet pmtuguard` and restarts the guard when it is gone: the oneshot unit stays active when a ruleset loaded later with `flush ruleset` removes the table (the packaged `/etc/nftables.conf` replaces only its own `inet filter` table). Until the next run the guard stays off; `systemctl restart pmtuguard` loads it again by hand
 - check it on a node: `nft list table inet pmtuguard` (the counter shows the dropped messages) and `systemctl status pmtuguard`
 - remove it: `systemctl disable --now pmtuguard` (deletes the table), then delete the two files and run `systemctl daemon-reload`
 

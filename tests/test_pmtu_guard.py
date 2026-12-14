@@ -1,9 +1,11 @@
-"""Offline tests of the pmtu-guard unit file."""
+"""Offline tests of pmtu-guard.yml, its unit file and its ruleset."""
 import configparser
 from pathlib import Path
 import re
 import unittest
 
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +60,38 @@ class HandlerTests(unittest.TestCase):
         restart = next(handler for handler in PLAY['handlers'] if handler['name'] == copies[0]['notify'])
         self.assertEqual(restart['ansible.builtin.systemd_service'],
                          {'name': 'pmtuguard', 'state': 'restarted', 'daemon_reload': True})
+
+
+class TableCheckTests(unittest.TestCase):
+    """A rerun loads the guard again when its table is gone while the oneshot unit stays active."""
+
+    def restarts(self, rc):
+        loader = DataLoader()
+        play = loader.load_from_file(str(ROOT / 'playbooks/pmtu-guard.yml'), trusted_as_template=True)[0]
+        handlers = {handler['name']: handler for handler in play['handlers']}
+        table = re.search(r'^table (inet \w+) \{', RULES, re.M).group(1)
+        result = []
+        for task in play['tasks']:
+            command = task.get('ansible.builtin.command', {})
+            if command.get('argv') != ['nft', 'list', 'table'] + table.split():
+                continue
+            self.assertIs(task.get('check_mode'), False)
+            self.assertIs(task.get('failed_when'), False)
+            templar = Templar(loader=loader, variables={task['register']: {'rc': rc}})
+            if templar.evaluate_conditional(task['changed_when']):
+                result.append(handlers[task['notify']]['ansible.builtin.systemd_service'])
+        return result
+
+    def test_missing_table_restarts_the_guard(self):
+        # nft list table exits 1 for a table that does not exist.
+        self.assertEqual(self.restarts(1), [{'name': 'pmtuguard', 'state': 'restarted', 'daemon_reload': True}])
+
+    def test_loaded_table_leaves_the_guard_alone(self):
+        self.assertEqual(self.restarts(0), [])
+
+    def test_table_is_checked_after_the_guard_is_started(self):
+        names = [task['name'] for task in PLAY['tasks']]
+        self.assertLess(names.index('Enable and start the guard'), names.index('Check that the guard table is loaded'))
 
 
 if __name__ == '__main__':

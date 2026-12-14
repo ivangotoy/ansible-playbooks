@@ -35,6 +35,17 @@
         state: started
         daemon_reload: true
 
+    # The oneshot unit stays active when a later ruleset with flush ruleset
+    # removes the table, so the guard is checked by its table, not its unit.
+    - name: Check that the guard table is loaded
+      ansible.builtin.command:
+        argv: [nft, list, table, inet, pmtuguard]
+      register: pmtu_guard_table
+      changed_when: pmtu_guard_table.rc != 0
+      failed_when: false
+      check_mode: false
+      notify: Reload the guard
+
   handlers:
     - name: Reload the guard
       ansible.builtin.systemd_service:
