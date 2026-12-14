@@ -1,4 +1,4 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import gc
 import io
 import os
@@ -80,6 +80,28 @@ class MainTests(unittest.TestCase):
                 self.run_main()
         self.assertEqual(self.mirrorlist.read_text(), original)
         self.assertEqual(sorted(p.name for p in self.directory.iterdir()), ['mirrorlist', 'pacman.conf'])
+
+    def test_mismatched_mirrorlist_is_kept_and_the_others_are_still_ranked(self):
+        # A mirrorlist whose Server lines pacman-conf does not report for its
+        # repository comes first; the one after it must still be ranked.
+        odd = self.directory / 'odd-mirrorlist'
+        odd_text = 'Server = https://slow.example/$repo\nServer = https://fast.example/$repo\nServer = https://extra.example/$repo\n'
+        odd.write_text(odd_text)
+        servers = {'odd': ['Server = https://slow.example/odd', 'Server = https://fast.example/odd'],
+                   'core': ['Server = https://slow.example/core', 'Server = https://fast.example/core']}
+        errors = io.StringIO()
+        with patch.object(rank_mirrors, 'groups', lambda: {str(odd): 'odd', str(self.mirrorlist): 'core'}), \
+                patch.object(rank_mirrors, 'pacman_conf', lambda *args: servers[args[-1]]), redirect_stderr(errors):
+            with self.assertRaises(SystemExit) as stop:
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    rank_mirrors.main()
+        self.assertEqual(self.mirrorlist.read_text(),
+                         '# rated\nServer = https://fast.example/$repo\nServer = https://slow.example/$repo\n')
+        self.assertEqual(odd.read_text(), odd_text)
+        self.assertTrue(output.getvalue().endswith('REORDERED\n'), output.getvalue())
+        self.assertEqual(stop.exception.code, 1)
+        self.assertEqual(errors.getvalue(), 'Server lines of %s do not match repository odd\n' % odd)
 
 
 class GroupsTests(unittest.TestCase):

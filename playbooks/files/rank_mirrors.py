@@ -83,14 +83,17 @@ def replace(path, text):
 
 
 def main():
-    changed = False
+    changed = mismatched = False
     for path, repo in groups().items():
         with open(path, encoding='utf-8', errors='replace') as stream:
             lines = stream.read().splitlines()
         servers = [line.split('=', 1)[1].strip() for line in pacman_conf('-r', repo)
                    if line.startswith('Server')]
         if len(servers) != sum(line.startswith('Server') for line in lines):
-            sys.exit('Server lines of ' + path + ' do not match repository ' + repo)
+            # Left as it is; the other mirrorlists are still ranked.
+            print('Server lines of ' + path + ' do not match repository ' + repo, file=sys.stderr)
+            mismatched = True
+            continue
         head = servers[:HEAD]
         speeds = [measure(url + '/' + repo + '.files') for url in head]
         for url, speed in sorted(zip(head, speeds), key=lambda x: -x[1]):
@@ -100,6 +103,8 @@ def main():
             replace(path, '\n'.join(ranked) + '\n')
             changed = True
     print('REORDERED' if changed else 'UNCHANGED')
+    if mismatched:
+        sys.exit(1)
 
 
 if __name__ == '__main__':
