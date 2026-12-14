@@ -130,8 +130,7 @@ Settings live in `group_vars/kubernetes.yml`; override one for a run with `-e` (
 | `node_update_cordon_annotation` | `ansible-node-update/cordoned` | node annotation that marks a cordon of this playbook |
 | `node_update_kubeadm_ignore_preflight` | `[CoreDNSUnsupportedPlugins, CoreDNSMigration]` | preflight errors `kubeadm upgrade apply` ignores (empty: no flag) |
 | `node_update_kubeadm_skip_phases` | `[addon/coredns]` | phases `kubeadm upgrade apply` skips (empty: no flag) |
-
-`cluster-perf-tuning.yml` reads `cluster_perf_sysctl` (sysctl keys and values, written in that order) from the same file.
+| `cluster_perf_sysctl` | network buffer values (see the file) | sysctl keys and values of `cluster-perf-tuning.yml`, written to `/etc/sysctl.d/99-zz-k8s-perf.conf` in that order |
 
 After a failure no further node is touched: fix the cause and run the playbook again. A failure between the drain and the uncordon leaves the node cordoned with the annotation, and the next run resumes, reboots and uncordons it. The next run still waits for every Deployment to be Available before it drains a node, so a Deployment whose pods can only run on the cordoned node (a node-local volume, a nodeSelector, no room elsewhere) stops it at that wait each time: uncordon that node with `kubectl uncordon` and keep the annotation, and the next run drains, reboots and uncordons it as usual. A failure before the drain (waits, version step) leaves the node in service, and a failed AUR build happens after the uncordon; the next run picks such a node up again through its pending upgrades.
 
