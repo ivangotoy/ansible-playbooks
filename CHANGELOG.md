@@ -11,6 +11,7 @@ Notable changes to the playbooks, their variables and the checks. This repositor
 - `kubernetes-nodes-update-v2.yml`: `-e node_update_confirm=true` asks for Enter before each node is drained and upgraded, `-e node_update_pause_seconds=N` pauses N seconds there instead; both off by default.
 - Tests of the reboot check of `emergency-patch.yml`, the OS grouping of `update-upgrade.yml`, the change report of `refresh-mirrors.yml` and the handler names of `cluster-perf-tuning.yml`.
 - Tests of `tune_containerd.py` run as a script (changed/ok output, one-line error and exit 1) and of the `pmtu-guard.yml` ruleset, unit and handler.
+- README table of the settings in `group_vars/kubernetes.yml` with their defaults.
 - README sections for `refresh-mirrors.yml` (what it measures and prints) and `pmtu-guard.yml` (what it installs, how to check and remove it).
 
 ### Changed

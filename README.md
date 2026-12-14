@@ -106,7 +106,32 @@ ansible-playbook playbooks/kubernetes-nodes-update-v2.yml -e node_update_pause_s
 ```
 `node_update_confirm=true` asks for Enter before each node is drained and upgraded (Ctrl+C and then A stops the run before that node is touched). Without an interactive terminal Ansible warns and does not wait, so use `node_update_pause_seconds` there: a pause of that many seconds before each node (ignored while `node_update_confirm` is on). Both are off by default; nodes with only AUR upgrades are not drained and do not stop.
 
-Settings live in `group_vars/kubernetes.yml` (plan mode switch `node_update_plan`, the stop before each node, control plane host, node name mapping, kubectl and crictl commands, timeouts incl. the request timeout of single kubectl calls, reboot marker path, reboot package pattern, etcd data and backup directories, cordon annotation, kubeadm preflight errors to ignore and phases to skip). kubectl runs on the control plane host with `/etc/kubernetes/admin.conf`. The playbook does not use kured and never writes its sentinel.
+Settings live in `group_vars/kubernetes.yml`; override one for a run with `-e` (numbers as JSON, for example `-e '{"node_update_drain_timeout": 600}'`). Every other variable in that file is derived from these and from the task results. kubectl runs on the control plane host with `/etc/kubernetes/admin.conf`. The playbook does not use kured and never writes its sentinel.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `node_update_plan` | `false` | plan mode: print the plan per node, upgrade nothing |
+| `node_update_confirm` | `false` | ask for Enter before each node is drained and upgraded |
+| `node_update_pause_seconds` | `0` | pause this many seconds before each node (when not confirming) |
+| `node_update_control_plane` | `kube` | inventory host of the control plane: upgraded first, runs every kubectl call |
+| `node_update_node_name` | `kube-controller` for the control plane, else the inventory name | Kubernetes node name of a host |
+| `node_update_kubectl` | `[kubectl, --kubeconfig=/etc/kubernetes/admin.conf]` | kubectl command |
+| `node_update_request_timeout` | `10` | seconds a single kubectl call may wait for the API server (drain and wait have their own timeouts) |
+| `node_update_crictl` | `[crictl, --runtime-endpoint, unix:///run/containerd/containerd.sock]` | crictl command (finds the etcd container for the snapshot) |
+| `node_update_drain_timeout` | `300` | seconds for `kubectl drain` |
+| `node_update_wait_timeout` | `300` | seconds for each wait: API server ready, nodes Ready, Deployments Available, the node back |
+| `node_update_reboot_timeout` | `600` | seconds for the reboot |
+| `node_update_aur_timeout` | `3600` | seconds for building and installing the AUR upgrades |
+| `node_update_aur_query_timeout` | `300` | seconds for `paru -Qua` |
+| `node_update_reboot_marker` | `/run/reboot-required` | file the pacman hooks write when a reboot is needed |
+| `node_update_reboot_packages` | `^(linux-firmware.*\|(amd\|intel)-ucode\|systemd(-libs)?\|glibc)$` | packages whose upgrade needs a reboot (regular expression) |
+| `node_update_etcd_data` | `/var/lib/etcd` | etcd data directory; the snapshot is written there first |
+| `node_update_backup_dir` | `/var/lib/ansible-maintenance/control-plane-backup-<start time>` | control-plane backup directory |
+| `node_update_cordon_annotation` | `ansible-node-update/cordoned` | node annotation that marks a cordon of this playbook |
+| `node_update_kubeadm_ignore_preflight` | `[CoreDNSUnsupportedPlugins, CoreDNSMigration]` | preflight errors `kubeadm upgrade apply` ignores (empty: no flag) |
+| `node_update_kubeadm_skip_phases` | `[addon/coredns]` | phases `kubeadm upgrade apply` skips (empty: no flag) |
+
+`cluster-perf-tuning.yml` reads `cluster_perf_sysctl` (sysctl keys and values, written in that order) from the same file.
 
 After a failure no further node is touched: fix the cause and run the playbook again. A failure between the drain and the uncordon leaves the node cordoned with the annotation, and the next run resumes, reboots and uncordons it. The next run still waits for every Deployment to be Available before it drains a node, so a Deployment whose pods can only run on the cordoned node (a node-local volume, a nodeSelector, no room elsewhere) stops it at that wait each time: uncordon that node with `kubectl uncordon` and keep the annotation, and the next run drains, reboots and uncordons it as usual. A failure before the drain (waits, version step) leaves the node in service, and a failed AUR build happens after the uncordon; the next run picks such a node up again through its pending upgrades.
 
