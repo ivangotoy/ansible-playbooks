@@ -3,6 +3,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -175,6 +177,42 @@ class ContainerdTests(unittest.TestCase):
             self.assertEqual(run.call_args.args[0], ['containerd', '--config', '/config.toml', 'config', 'dump'])
             self.assertTrue(run.call_args.kwargs['check'])
             self.assertEqual(run.call_args.kwargs['timeout'], 30)
+
+
+class ScriptEntryTests(unittest.TestCase):
+    """files/tune_containerd.py run as the playbook runs it, with a stub containerd first in PATH."""
+
+    def run_script(self, directory, path, containerd_rc=0):
+        stub = Path(directory, 'bin', 'containerd')
+        stub.parent.mkdir(exist_ok=True)
+        stub.write_text('#!/bin/sh\nexit %d\n' % containerd_rc)
+        stub.chmod(0o755)
+        env = dict(os.environ, PATH=str(stub.parent) + os.pathsep + os.environ['PATH'])
+        return subprocess.run([sys.executable, '-B', str(ROOT / 'playbooks/files/tune_containerd.py'), str(path)],
+                              env=env, capture_output=True, text=True, check=False)
+
+    def test_script_prints_changed_then_ok(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+            path = Path(directory) / 'config.toml'
+            path.write_text(config())
+            first = self.run_script(directory, path)
+            self.assertEqual((first.returncode, first.stdout), (0, 'changed\n'), first.stderr)
+            self.assertEqual(path.read_text().count('SystemdCgroup = true'), 3)
+            second = self.run_script(directory, path)
+            self.assertEqual((second.returncode, second.stdout), (0, 'ok\n'), second.stderr)
+
+    def test_script_failure_exits_1_with_one_message_and_keeps_the_file(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+            path = Path(directory) / 'config.toml'
+            for source, containerd_rc in ((config(), 1), (config().replace('version = 2', 'version = 1'), 0)):
+                with self.subTest(containerd_rc=containerd_rc):
+                    path.write_text(source)
+                    result = self.run_script(directory, path, containerd_rc)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, '')
+                    self.assertTrue(result.stderr.startswith('Containerd config unchanged: '), result.stderr)
+                    self.assertEqual(len(result.stderr.splitlines()), 1)
+                    self.assertEqual(path.read_text(), source)
 
 
 class PlaybookTests(unittest.TestCase):

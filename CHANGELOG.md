@@ -9,6 +9,7 @@ Notable changes to the playbooks, their variables and the checks. This repositor
 - `kubernetes-nodes-update-v2.yml`: plan mode, `-e node_update_plan=true` (default `false`). Step 1 still syncs the package databases and downloads the pending packages, then each node's plan is printed: drain, reboot and why, resume, pending repository and AUR packages. No node is drained, upgraded or rebooted and no AUR package is built.
 - `kubernetes-nodes-update-v2.yml` plan mode: with `kubeadm` or `kubelet` pending, the plan line shows the Kubernetes version step and whether it is supported (`kubernetes 1.51.0 against API server 1.50.1: supported yes`); a worker is judged against the control plane's target. The two version reads run only in plan mode.
 - Tests of the reboot check of `emergency-patch.yml`, the OS grouping of `update-upgrade.yml`, the change report of `refresh-mirrors.yml` and the handler names of `cluster-perf-tuning.yml`.
+- Tests of `tune_containerd.py` run as a script (changed/ok output, one-line error and exit 1) and of the `pmtu-guard.yml` ruleset, unit and handler.
 - README sections for `refresh-mirrors.yml` (what it measures and prints) and `pmtu-guard.yml` (what it installs, how to check and remove it).
 
 ### Changed
