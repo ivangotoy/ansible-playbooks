@@ -113,7 +113,7 @@ Settings live in `group_vars/kubernetes.yml`; override one for a run with `-e` (
 | `node_update_plan` | `false` | plan mode: print the plan per node, upgrade nothing |
 | `node_update_confirm` | `false` | ask for Enter before each node is drained and upgraded |
 | `node_update_pause_seconds` | `0` | pause this many seconds before each node (when not confirming) |
-| `node_update_control_plane` | `kube` | inventory host of the control plane: upgraded first, runs every kubectl call |
+| `node_update_control_plane` | `kube` | inventory host of the control plane: runs every kubectl call and `kubeadm upgrade apply`. Step 2 upgrades `kube` first because its host pattern names it (`kube:kubernetes:&node_update_pending`); another control plane host needs that pattern changed too |
 | `node_update_node_name` | `kube-controller` for the control plane, else the inventory name | Kubernetes node name of a host |
 | `node_update_kubectl` | `[kubectl, --kubeconfig=/etc/kubernetes/admin.conf]` | kubectl command |
 | `node_update_request_timeout` | `10` | seconds a single kubectl call may wait for the API server (drain and wait have their own timeouts) |
