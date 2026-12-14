@@ -185,7 +185,7 @@ class PlaybookTests(unittest.TestCase):
         self.assertIn('--request-timeout=10s', render('node_update_kubectl_request'))
         calls = [task['ansible.builtin.command']['argv'] for play in PLAYS for task in tasks(play['tasks'])
                  if 'node_update_kubectl' in str(task.get('ansible.builtin.command', {}).get('argv', ''))]
-        self.assertEqual(len(calls), 13)
+        self.assertEqual(len(calls), 14)
         for argv in calls:
             with self.subTest(argv=argv):
                 self.assertTrue('node_update_kubectl_request +' in argv or "'--timeout=' ~" in argv)
@@ -266,6 +266,38 @@ class PlanModeTests(unittest.TestCase):
             with self.subTest(plan=plan):
                 self.assertIs(self.runs(show, packages=['bash'], plan=plan), False)
                 self.assertIs(self.runs(select, packages=['bash'], plan=plan), True)
+
+    def kube_plan(self, host, candidate, cp_candidate=None, api='v1.50.1'):
+        hostvars = {} if cp_candidate is None else {
+            VARS['node_update_control_plane']: {'node_update_kube_candidate': {'stdout': pacman_print(('kubeadm', cp_candidate))}}}
+        facts = dict(self.facts(packages=['kubeadm', 'kubelet']), inventory_hostname=host, hostvars=hostvars,
+                     node_update_kube_candidate={'stdout': pacman_print(('kubeadm', candidate))},
+                     node_update_api={'stdout': json.dumps({'serverVersion': {'gitVersion': api}})})
+        return Templar(loader=LOADER, variables=facts).template(VARS['node_update_plan_summary']).split('; ')[-1]
+
+    def test_plan_shows_the_kubernetes_step_of_the_control_plane(self):
+        cp = VARS['node_update_control_plane']
+        self.assertEqual(self.kube_plan(cp, '1.51.0-1', '1.51.0-1'), 'kubernetes 1.51.0 against API server 1.50.1: supported yes')
+        self.assertEqual(self.kube_plan(cp, '1.52.0-1', '1.52.0-1'), 'kubernetes 1.52.0 against API server 1.50.1: supported no')
+
+    def test_plan_judges_a_worker_against_the_target_of_the_control_plane(self):
+        self.assertEqual(self.kube_plan('node-09', '1.51.0-1', '1.51.0-1'),
+                         'kubernetes 1.51.0 against API server 1.51.0: supported yes')
+        self.assertEqual(self.kube_plan('node-09', '1.52.0-1', '1.51.0-1'),
+                         'kubernetes 1.52.0 against API server 1.51.0: supported no')
+
+    def test_plan_judges_a_worker_against_the_api_server_when_the_control_plane_has_no_step(self):
+        self.assertEqual(self.kube_plan('node-09', '1.50.1-2', None), 'kubernetes 1.50.1 against API server 1.50.1: supported yes')
+        self.assertEqual(self.kube_plan('node-09', '1.51.0-1', None), 'kubernetes 1.51.0 against API server 1.50.1: supported no')
+
+    def test_version_reads_of_play_1_run_only_in_plan_mode_with_a_kubernetes_upgrade(self):
+        reads = [task for task in PLAYS[0]['tasks'] if task.get('register') in ('node_update_kube_candidate', 'node_update_api')]
+        self.assertEqual(len(reads), 2)
+        for task in reads:
+            with self.subTest(task=task['name']):
+                self.assertIs(self.runs(task, packages=['kubeadm'], plan='true'), True)
+                self.assertIs(self.runs(task, packages=['kubeadm']), False)
+                self.assertIs(self.runs(task, packages=['bash'], plan='true'), False)
 
     def test_plan_mode_skips_the_summary_of_upgraded_packages(self):
         for task in PLAYS[2]['tasks']:

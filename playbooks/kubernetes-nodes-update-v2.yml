@@ -59,6 +59,27 @@
       ansible.builtin.set_fact:
         node_update_resume: "{{ node_update_resume_needed }}"
 
+    # Plan mode only: the reads of the version step of play 2, so the plan
+    # shows whether a Kubernetes upgrade would pass it.
+    - name: Read the Kubernetes version offered by the repository for the plan
+      ansible.builtin.command:
+        argv: [pacman, -Sp, --print-format, "%n %v", kubeadm]
+      register: node_update_kube_candidate
+      changed_when: false
+      when:
+        - node_update_plan | bool
+        - node_update_kubernetes_pending
+
+    - name: Read the API server version for the plan
+      ansible.builtin.command:
+        argv: "{{ node_update_kubectl_request + ['version', '-o', 'json'] }}"
+      delegate_to: "{{ node_update_control_plane }}"
+      register: node_update_api
+      changed_when: false
+      when:
+        - node_update_plan | bool
+        - node_update_kubernetes_pending
+
     - name: Show the plan per node
       ansible.builtin.debug:
         msg: "{{ node_update_plan_summary }}"
