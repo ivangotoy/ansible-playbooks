@@ -306,9 +306,16 @@ class PlanModeTests(unittest.TestCase):
                 self.assertIs(self.runs(show, packages=['bash'], plan=plan), False)
                 self.assertIs(self.runs(select, packages=['bash'], plan=plan), True)
 
+    SKIPPED = {'changed': False, 'skipped': True, 'skip_reason': 'Conditional result was False', 'false_condition': ''}
+
     def kube_plan(self, host, candidate, cp_candidate=None, api='v1.50.1'):
-        hostvars = {} if cp_candidate is None else {
-            VARS['node_update_control_plane']: {'node_update_kube_candidate': {'stdout': pacman_print(('kubeadm', cp_candidate))}}}
+        if cp_candidate is None:
+            hostvars = {}
+        elif cp_candidate is self.SKIPPED:
+            hostvars = {VARS['node_update_control_plane']: {'node_update_kube_candidate': cp_candidate}}
+        else:
+            hostvars = {VARS['node_update_control_plane']: {
+                'node_update_kube_candidate': {'stdout': pacman_print(('kubeadm', cp_candidate))}}}
         facts = dict(self.facts(packages=['kubeadm', 'kubelet']), inventory_hostname=host, hostvars=hostvars,
                      node_update_kube_candidate={'stdout': pacman_print(('kubeadm', candidate))},
                      node_update_api={'stdout': json.dumps({'serverVersion': {'gitVersion': api}})})
@@ -316,18 +323,21 @@ class PlanModeTests(unittest.TestCase):
 
     def test_plan_shows_the_kubernetes_step_of_the_control_plane(self):
         cp = VARS['node_update_control_plane']
-        self.assertEqual(self.kube_plan(cp, '1.51.0-1', '1.51.0-1'), 'kubernetes 1.51.0 against API server 1.50.1: supported yes')
-        self.assertEqual(self.kube_plan(cp, '1.52.0-1', '1.52.0-1'), 'kubernetes 1.52.0 against API server 1.50.1: supported no')
+        self.assertEqual(self.kube_plan(cp, '1.51.0-1', '1.51.0-1'), 'kubernetes 1.50.1 -> 1.51.0 supported yes')
+        self.assertEqual(self.kube_plan(cp, '1.52.0-1', '1.52.0-1'), 'kubernetes 1.50.1 -> 1.52.0 supported no')
 
     def test_plan_judges_a_worker_against_the_target_of_the_control_plane(self):
         self.assertEqual(self.kube_plan('node-09', '1.51.0-1', '1.51.0-1'),
-                         'kubernetes 1.51.0 against API server 1.51.0: supported yes')
+                         'kubernetes 1.50.1 -> 1.51.0 (API server at 1.51.0 after the control plane) supported yes')
         self.assertEqual(self.kube_plan('node-09', '1.52.0-1', '1.51.0-1'),
-                         'kubernetes 1.52.0 against API server 1.51.0: supported no')
+                         'kubernetes 1.50.1 -> 1.52.0 (API server at 1.51.0 after the control plane) supported no')
 
     def test_plan_judges_a_worker_against_the_api_server_when_the_control_plane_has_no_step(self):
-        self.assertEqual(self.kube_plan('node-09', '1.50.1-2', None), 'kubernetes 1.50.1 against API server 1.50.1: supported yes')
-        self.assertEqual(self.kube_plan('node-09', '1.51.0-1', None), 'kubernetes 1.51.0 against API server 1.50.1: supported no')
+        self.assertEqual(self.kube_plan('node-09', '1.50.1-2', None), 'kubernetes 1.50.1 -> 1.50.1 supported yes')
+        self.assertEqual(self.kube_plan('node-09', '1.51.0-1', None), 'kubernetes 1.50.1 -> 1.51.0 supported no')
+        # The control plane's read was skipped (no Kubernetes upgrade there): its register holds a skip result.
+        self.assertEqual(self.kube_plan('node-09', '1.50.1-2', self.SKIPPED), 'kubernetes 1.50.1 -> 1.50.1 supported yes')
+        self.assertEqual(self.kube_plan('node-09', '1.51.0-1', self.SKIPPED), 'kubernetes 1.50.1 -> 1.51.0 supported no')
 
     def test_version_reads_of_play_1_run_only_in_plan_mode_with_a_kubernetes_upgrade(self):
         reads = [task for task in PLAYS[0]['tasks'] if task.get('register') in ('node_update_kube_candidate', 'node_update_api')]

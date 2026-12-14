@@ -95,8 +95,10 @@ node_update_plan_summary: >-
   resume {{ 'yes' if node_update_resume | default(false) else 'no' }};
   repository: {{ node_update_repo_pending | join(' ') or 'none' }};
   AUR: {{ node_update_aur_pending | map('split') | map('first') | join(' ') or 'none' }}{{
-  ('; kubernetes ' ~ node_update_kube_target ~ ' against API server ' ~ node_update_plan_api_version
-   ~ ': supported ' ~ ('yes' if node_update_plan_kube_step_supported else 'no'))
+  ('; kubernetes ' ~ node_update_api_version ~ ' -> ' ~ node_update_kube_target
+   ~ ((' (API server at ' ~ node_update_plan_api_version ~ ' after the control plane)')
+      if node_update_plan_api_version != node_update_api_version else '')
+   ~ ' supported ' ~ ('yes' if node_update_plan_kube_step_supported else 'no'))
   if node_update_kubernetes_pending else '' }}
 # Plan mode: play 2 upgrades the control plane first, so a worker meets the
 # API server at the control plane's target when the control plane has the
