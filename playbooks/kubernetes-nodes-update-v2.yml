@@ -108,6 +108,21 @@
     - name: Drain, upgrade and return the node
       when: node_update_repo_pending | length > 0 or node_update_resume
       block:
+        # Off by default; one pause per node because the play runs serial: 1.
+        - name: Ask before the node is drained and upgraded
+          ansible.builtin.pause:
+            prompt: >-
+              Press Enter to drain and upgrade {{ node_update_node_name }},
+              or Ctrl+C and then A to stop the run
+          when: node_update_confirm | bool
+
+        - name: Pause before the node is drained and upgraded
+          ansible.builtin.pause:
+            seconds: "{{ node_update_pause_seconds | int }}"
+          when:
+            - not node_update_confirm | bool
+            - node_update_pause_seconds | int > 0
+
         - name: Wait for the API server to be ready
           ansible.builtin.command:
             argv: "{{ node_update_kubectl_request + ['get', '--raw=/readyz'] }}"

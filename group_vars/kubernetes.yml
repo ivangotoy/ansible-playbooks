@@ -20,6 +20,11 @@ cluster_perf_sysctl:
 # node_update_plan_summary per node; no node is drained, upgraded or rebooted
 # and no AUR package is built.
 node_update_plan: false
+# Before each node is drained (control plane first): node_update_confirm=true
+# asks for Enter on the terminal; else node_update_pause_seconds > 0 waits
+# that long. The defaults go straight on.
+node_update_confirm: false
+node_update_pause_seconds: 0
 node_update_control_plane: kube
 node_update_node_name: "{{ 'kube-controller' if inventory_hostname == node_update_control_plane else inventory_hostname }}"
 node_update_kubectl: [kubectl, --kubeconfig=/etc/kubernetes/admin.conf]

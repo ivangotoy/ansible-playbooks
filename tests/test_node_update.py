@@ -197,6 +197,45 @@ class PlaybookTests(unittest.TestCase):
         self.assertEqual(order, sorted(order))
 
 
+class PauseTests(unittest.TestCase):
+    """node_update_confirm / node_update_pause_seconds: a stop before each node is drained, off by default."""
+
+    def pauses(self, **overrides):
+        templar = Templar(loader=LOADER, variables=dict(VARS, **overrides))
+        block = PLAYS[1]['tasks'][1]['block']
+        result = []
+        for task in block:
+            if 'ansible.builtin.pause' not in task:
+                continue
+            when = task.get('when', [])
+            if all(templar.evaluate_conditional(c) for c in ([when] if isinstance(when, str) else when)):
+                result.append({key: templar.template(value) for key, value in task['ansible.builtin.pause'].items()})
+        return result
+
+    def test_defaults_do_not_pause(self):
+        self.assertIs(VARS['node_update_confirm'], False)
+        self.assertEqual(VARS['node_update_pause_seconds'], 0)
+        self.assertEqual(self.pauses(), [])
+
+    def test_pause_seconds_wait_before_the_node(self):
+        for seconds in (30, '30'):
+            with self.subTest(seconds=seconds):
+                self.assertEqual(self.pauses(node_update_pause_seconds=seconds), [{'seconds': 30}])
+
+    def test_confirm_asks_for_the_node_and_wins_over_the_pause(self):
+        for confirm in (True, 'true', 'yes'):
+            with self.subTest(confirm=confirm):
+                self.assertEqual(self.pauses(node_update_confirm=confirm, node_update_pause_seconds='30',
+                                             inventory_hostname='node-09'),
+                                 [{'prompt': 'Press Enter to drain and upgrade node-09, or Ctrl+C and then A to stop the run'}])
+
+    def test_pause_comes_first_before_the_waits_and_the_drain(self):
+        names = [task['name'] for task in PLAYS[1]['tasks'][1]['block']]
+        self.assertEqual(names[:2], ['Ask before the node is drained and upgraded',
+                                     'Pause before the node is drained and upgraded'])
+        self.assertLess(names.index('Pause before the node is drained and upgraded'), names.index('Drain the node'))
+
+
 class PlanModeTests(unittest.TestCase):
     """-e node_update_plan=true: play 1 prints the plan per node and no node reaches play 2."""
 
