@@ -122,6 +122,27 @@ ansible-playbook playbooks/emergency-patch.yml --limit alder -e patch_packages=o
 - `patch_packages`: prints the installed version of each named package per host and fails the host if one still has an update pending (`pacman -Qu`)
 - `-e node_update_plan=true` applies to the imported node update only: the Kubernetes nodes are planned and not patched, while the `emergency_patch` hosts still get the full `pacman -Syu`. With `patch_packages` set, the check then fails every node where a named package is still pending.
 
+### refresh-mirrors.yml
+
+Mirror refresh of the `kubernetes` group, for example before the node update:
+```bash
+ansible-playbook playbooks/refresh-mirrors.yml
+```
+- runs `cachyos-rate-mirrors` and shows its output; this task always reports changed
+- then runs `files/rank_mirrors.py` on each node: for every mirrorlist included in `/etc/pacman.conf` it downloads the `<repo>.files` database of the first repository that uses it from each of the first 5 servers for at most 3 seconds, prints one line per server, fastest first (`<mirrorlist>   12.50 MB/s <server URL>`; an unreachable server measures 0.00), and moves those 5 `Server` lines into measured order. The rest of the file is kept as it is. pacman takes every package from the first server, so a slow first entry stalls an upgrade, and `cachyos-rate-mirrors` keeps fixed entries above its rated ones.
+- a reordered file is replaced atomically with mode 0644; the script prints `REORDERED` (the task reports changed) or `UNCHANGED`
+
+### pmtu-guard.yml
+
+Installs a guard against forged ICMP "fragmentation needed" messages on the `kubernetes` group (oss-sec 2026/q4/989): Linux 4.16 and later locks a next-hop MTU below `net.ipv4.route.min_pmtu` (552), and an IPv4 forwarding host then honours it.
+```bash
+ansible-playbook playbooks/pmtu-guard.yml
+```
+- installs `/etc/nftables.d/pmtuguard.nft`: its own table `inet pmtuguard` with one input chain that drops ICMP destination-unreachable/frag-needed with a next-hop MTU below 552 (and counts them); the stock `nftables.service` and its ruleset are not touched
+- installs and enables `pmtuguard.service` (oneshot, loads the file after `nftables.service` and before `network-pre.target`, deletes the table when stopped); a changed file or unit restarts it
+- check it on a node: `nft list table inet pmtuguard` (the counter shows the dropped messages) and `systemctl status pmtuguard`
+- remove it: `systemctl disable --now pmtuguard` (deletes the table), then delete the two files and run `systemctl daemon-reload`
+
 ### update-upgrade.yml
 
 OS-aware package upgrade for mixed environments:
