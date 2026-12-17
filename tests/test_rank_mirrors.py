@@ -103,6 +103,32 @@ class MainTests(unittest.TestCase):
         self.assertEqual(stop.exception.code, 1)
         self.assertEqual(errors.getvalue(), 'Server lines of %s do not match repository odd\n' % odd)
 
+    # Header and body as rate-mirrors 0.36.0 wrote them on 2026-12-17 when the
+    # upstream list came back with one mirror that then failed its test.
+    UNTESTED = ('# VERSION: 0.36.0\n# FETCHED MIRRORS: 1\n# [BD] TOO FEW BYTES LOADED https://bad.example/\n'
+                '# ==== FAILED TO TEST SPEEDS, RETURNING UNTESTED MIRRORS ====\nServer = https://bad.example/$repo\n')
+
+    def test_untested_list_is_replaced_by_its_rated_backup_then_ranked(self):
+        rated = self.mirrorlist.read_text()
+        Path(str(self.mirrorlist) + '-backup').write_text(rated)
+        self.mirrorlist.write_text(self.UNTESTED)
+        output = self.run_main()
+        self.assertIn('RESTORED %s from %s-backup' % (self.mirrorlist, self.mirrorlist), output)
+        self.assertTrue(output.endswith('REORDERED\n'), output)
+        self.assertEqual(self.mirrorlist.read_text(),
+                         '# rated\nServer = https://fast.example/$repo\nServer = https://slow.example/$repo\n')
+
+    def test_untested_list_without_a_rated_backup_fails_the_run(self):
+        Path(str(self.mirrorlist) + '-backup').write_text(self.UNTESTED)
+        self.mirrorlist.write_text(self.UNTESTED)
+        errors = io.StringIO()
+        with redirect_stderr(errors), self.assertRaises(SystemExit) as stop:
+            self.run_main()
+        self.assertEqual(stop.exception.code, 1)
+        self.assertEqual(errors.getvalue(),
+                         '%s is an untested rate-mirrors result and has no rated backup\n' % self.mirrorlist)
+        self.assertEqual(self.mirrorlist.read_text(), self.UNTESTED)
+
 
 class GroupsTests(unittest.TestCase):
     def test_maps_each_mirrorlist_to_its_first_repository_and_closes_the_file(self):

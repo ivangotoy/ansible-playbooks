@@ -21,6 +21,7 @@ Notable changes to the playbooks, their variables and the checks. This repositor
 - `kubernetes-nodes-update-v2.yml`: the summary line of each node lists the names of the upgraded repository and AUR packages after their count.
 
 ### Fixed
+- `refresh-mirrors.yml`: a mirrorlist that `rate-mirrors` wrote untested (`FAILED TO TEST SPEEDS`; on 2026-12-17 the upstream CachyOS list came back with one mirror, which timed out, and the node update then failed its sync) is replaced by its rated `-backup`, or the task fails when there is none. Before, the run reported ok on it.
 - `refresh-mirrors.yml`: a mirrorlist whose `Server` lines do not match its repository no longer stops `rank_mirrors.py` before the mirrorlists after it are ranked; it is left as it is and named on stderr, the others are ranked, then the script exits 1.
 - `pmtu-guard.yml`: a rerun restarts the guard when its nft table is gone. A ruleset loaded later with `flush ruleset` removes the table while `pmtuguard.service` stays active, and the run reported ok and left the guard off.
 - `scripts/check.sh`: when `python` cannot import `ansible` and `yaml`, the unit-test check fails with one line that says so instead of an import error per test module.

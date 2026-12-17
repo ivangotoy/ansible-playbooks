@@ -6,6 +6,12 @@ moves on when that server fails, so one slow first entry stalls a whole
 upgrade. cachyos-rate-mirrors forces fixed entries above its rated results.
 This downloads a repository database from the first HEAD servers of each
 mirrorlist named in /etc/pacman.conf and orders them by measured throughput.
+
+When rate-mirrors could not test any mirror it still writes its untested
+fetch result (one mirror when the upstream list came back short), and
+cachyos-rate-mirrors installs it, keeping the list it replaced as
+<mirrorlist>-backup. Such a list is replaced by that backup when the backup
+was rated; otherwise the script fails, so the refresh never reports ok on it.
 """
 import http.client
 import os
@@ -18,6 +24,7 @@ import urllib.request
 
 HEAD = 5
 SECONDS = 3.0
+UNTESTED = 'FAILED TO TEST SPEEDS'
 
 
 def measure(url, seconds=SECONDS):
@@ -67,6 +74,20 @@ def groups(config='/etc/pacman.conf'):
     return result
 
 
+def read(path):
+    with open(path, encoding='utf-8', errors='replace') as stream:
+        return stream.read()
+
+
+def restore(path):
+    """Put the rated backup in place of an untested list; False when there is none."""
+    backup = path + '-backup'
+    if not os.path.exists(backup) or UNTESTED in read(backup):
+        return False
+    replace(path, read(backup))
+    return True
+
+
 def replace(path, text):
     """Replace a file atomically and durably; never leave the temporary file behind."""
     fd, temporary = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', dir=os.path.dirname(path))
@@ -83,16 +104,22 @@ def replace(path, text):
 
 
 def main():
-    changed = mismatched = False
+    changed = failed = False
     for path, repo in groups().items():
-        with open(path, encoding='utf-8', errors='replace') as stream:
-            lines = stream.read().splitlines()
+        if UNTESTED in read(path):
+            if not restore(path):
+                print(path + ' is an untested rate-mirrors result and has no rated backup', file=sys.stderr)
+                failed = True
+                continue
+            print('RESTORED ' + path + ' from ' + path + '-backup (rate-mirrors could not test any mirror)')
+            changed = True
+        lines = read(path).splitlines()
         servers = [line.split('=', 1)[1].strip() for line in pacman_conf('-r', repo)
                    if line.startswith('Server')]
         if len(servers) != sum(line.startswith('Server') for line in lines):
             # Left as it is; the other mirrorlists are still ranked.
             print('Server lines of ' + path + ' do not match repository ' + repo, file=sys.stderr)
-            mismatched = True
+            failed = True
             continue
         head = servers[:HEAD]
         speeds = [measure(url + '/' + repo + '.files') for url in head]
@@ -103,7 +130,7 @@ def main():
             replace(path, '\n'.join(ranked) + '\n')
             changed = True
     print('REORDERED' if changed else 'UNCHANGED')
-    if mismatched:
+    if failed:
         sys.exit(1)
 
 
